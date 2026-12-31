@@ -39,10 +39,19 @@ def _make_bright_thin_mix(sr: int = 48000, seconds: float = 8.0) -> np.ndarray:
     return np.column_stack([pad_l + 0.8 * hat, pad_r + 0.7 * hat]) * 0.25
 
 
-def test_builtin_profiles_expose_four_curated_archetypes() -> None:
+def test_builtin_profiles_expose_curated_archetypes() -> None:
     profiles = list_builtin_profiles()
     ids = [p.id for p in profiles]
-    assert ids == ["balanced", "warm", "punchy", "bright"]
+    assert ids == [
+        "balanced",
+        "warm",
+        "punchy",
+        "bright",
+        "club_bass",
+        "vocal_focus",
+        "vintage_tape",
+        "acoustic_open",
+    ]
 
     balanced = get_builtin_profile("balanced")
     assert balanced.name == "Balanced"

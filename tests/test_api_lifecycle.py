@@ -71,7 +71,16 @@ def test_full_api_lifecycle_upload_preview_export_qa_and_delete(tmp_path: Path, 
         prof_resp = client.get("/api/profiles")
         assert prof_resp.status_code == 200
         body = prof_resp.json()
-        assert [p["id"] for p in body["profiles"]] == ["balanced", "warm", "punchy", "bright"]
+        assert [p["id"] for p in body["profiles"]] == [
+            "balanced",
+            "warm",
+            "punchy",
+            "bright",
+            "club_bass",
+            "vocal_focus",
+            "vintage_tape",
+            "acoustic_open",
+        ]
         assert [t["id"] for t in body["targets"]] == ["spotify", "apple_music", "club"]
 
         # 2. Reject >2-channel upload with HTTP 400
