@@ -1,0 +1,5 @@
+interface:
+  display_name: "Consult"
+  short_description: "Draft a discovery questionnaire for someone who holds missing context"
+policy:
+  allow_implicit_invocation: false

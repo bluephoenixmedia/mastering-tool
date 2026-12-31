@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+.vite/
+
+# Local runtime audio & SQLite data
+data/
+*.db
+*.sqlite3
+
+# Prototype audio renders (keep scripts & markdown)
+.scratch/**/prototype/out/
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.opus
+
+# OS / Editor
+.DS_Store
+Thumbs.db

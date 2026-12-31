@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deepen"
+  short_description: "Find deepening opportunities using Mycelium orientation and codebase-design vocabulary"
+policy:
+  allow_implicit_invocation: false

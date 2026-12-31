@@ -1,0 +1,208 @@
+{
+  "skills": {
+    "ask-holon": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "3c4161e6edeb15a9111dd660efe8c9c45589b2fa106645e4e4bf727c56d66732",
+      "skillPath": "skills/engineering/ask-holon/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "cartographer": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "20f8d40442e5bcddd62c15a440ac627db3b266f1a0498094712f717d876950ba",
+      "skillPath": "skills/engineering/cartographer/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "chief-of-staff": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "a27078fc7d98aedffabd33da0b45994a65fc1633dae612895775894545938df0",
+      "skillPath": "skills/in-progress/chief-of-staff/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "codebase-design": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "6bcae97fe6a54e856796bbb8aa51a5e40e09eb978b6d03fbe5668fc76585500a",
+      "skillPath": "skills/engineering/codebase-design/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "consult": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "c6f77cd1f109ccf390b0c837df801cdc2abc2f6607f97848a397a87517c6d74a",
+      "skillPath": "skills/productivity/consult/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "cultivate": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "f253a5ffd4eea0f8f8475b678d8889b6a36b215fca004c446e3466e90bf95065",
+      "skillPath": "skills/engineering/cultivate/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "deepen": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "6aa6ad2bbc6b0c5c79773766c0b788d7198598992801c1bd512507cedd233b61",
+      "skillPath": "skills/engineering/deepen/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "define": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "c44aa3a8832d5c7478cd2b72efd7d16afe17a6c672f717a4139720d1632ca188",
+      "skillPath": "skills/engineering/define/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "diagnose": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "146852448e6c944c31353872431b867dd4301ff84a007d7d98f4d913eb63b4b3",
+      "skillPath": "skills/engineering/diagnose/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "distill": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "d2ea01b8f26f426fabd62ee0d53c6b607155b909689f490b952f10b8ff704929",
+      "skillPath": "skills/engineering/distill/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "handoff": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "41887faf1e7ed2c97f1d297f5c8a5174f717e7c033789113542b9d237305b07b",
+      "skillPath": "skills/productivity/handoff/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "implement-spec-unattended": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "282bc870f95e1433c7f44462a331bfd815effd15f6fc3790241a735ae03330d0",
+      "skillPath": "skills/in-progress/implement-spec-unattended/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "inquire": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "640317edd4425e362adf0c926e7a7ee3b2b876a6aa101dd92af3f7fe4beef84f",
+      "skillPath": "skills/productivity/inquire/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "interview": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "9a6fe7428f0461ed6210fa004dc12c7be968a52960fee8cc32f08e12df353b1c",
+      "skillPath": "skills/engineering/interview/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "pr": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "81f08188a95690c62b56975b8ff8bc85d7387ca47bf3e6c949178f05c93e7946",
+      "skillPath": "skills/engineering/pr/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "prototype": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "a10c87f3e7e18e4e19a6e1d76c18f2565fb63782bb0dba98f6a1713f3404b717",
+      "skillPath": "skills/engineering/prototype/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "pulse": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "fff222ed6aff757fe3b564c723961852f56ec373f814ab893e8ee88302965916",
+      "skillPath": "skills/engineering/pulse/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "reflect": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "5e8090cebd375aad8d122e5dca60411b188b8fc25dc79aff3365e6ed7faad45e",
+      "skillPath": "skills/engineering/reflect/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "scout": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "61a9fe757dc38cc18f96e60b792b62b92e1290505326e5aee5b55631fc1c0b92",
+      "skillPath": "skills/engineering/scout/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "setup-holon-skills": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "c5c681a0b292c70d41c3eca957c7a2ec8430943f11d6853182fc7dd06b1327a0",
+      "skillPath": "skills/engineering/setup-holon-skills/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "setup-pre-commit": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "98523a8db5977c41a095834df8697123bb845ff6ddbb9500733b161f11441a37",
+      "skillPath": "skills/misc/setup-pre-commit/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "setup-ts-deep-modules": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "8a3136caaea8fa439521917a624496769eba40cf8c59f62b4113a0dc916288a3",
+      "skillPath": "skills/misc/setup-ts-deep-modules/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "slice": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "c8876a121c912f8e145e62175ef3827ab0ecb75147a93b62de4841df1667a81a",
+      "skillPath": "skills/engineering/slice/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "tdd": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "178b26cc348280a823d2b3e10176c01d073508b78681a05ea3478d3aecfd8df0",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "triage": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "e8da0766fd5846ee4458646e683afbdc1714151fb3dc19a015d69e73128ad0a5",
+      "skillPath": "skills/engineering/triage/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "vet": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "98eaa43390a419938cbf4e46ff0bda5d8a6df1ca34d1499d024d1ec2d7b42394",
+      "skillPath": "skills/engineering/vet/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "wait-what": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "678c4df6263c1d2424b8913fce8eb1f82e84d3145a4818f84309a8f26bbed269",
+      "skillPath": "skills/productivity/wait-what/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "wizard": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "3784f71f43a11f66671b50bb9dffafcd79cda02841195e9a6d3717ae776f4c47",
+      "skillPath": "skills/engineering/wizard/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    },
+    "writing-for-agents": {
+      "commit": "82c236224115608d934009d3fd73b4f972250b37",
+      "computedHash": "3b47f2e00dee671338d635d24af0ed9e30b46ad8c9d2ae95d2e44512a78ed14b",
+      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
+      "source": "bluephoenixmedia/holon-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

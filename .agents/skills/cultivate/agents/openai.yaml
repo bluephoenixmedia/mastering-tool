@@ -1,0 +1,5 @@
+interface:
+  display_name: "Cultivate"
+  short_description: "Implement one slice per session test-first with Holon-Slice trailers and stop rules"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Inquire"
+  short_description: "Interview the user in rounds to resolve a design tree"
+policy:
+  allow_implicit_invocation: true

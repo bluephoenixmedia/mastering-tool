@@ -1,0 +1,5 @@
+interface:
+  display_name: "Define"
+  short_description: "Build and sharpen LEXICON.md and ADRs inline, emitting decision markers"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Pulse"
+  short_description: "Record a dated snapshot of verified throughput and the five vital signs"
+policy:
+  allow_implicit_invocation: false
