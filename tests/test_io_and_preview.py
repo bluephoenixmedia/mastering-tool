@@ -106,3 +106,56 @@ def test_encode_and_decode_roundtrip_patent_free_formats(
     else:
         # OGG/OPUS has small codec pre-skip/padding tolerance
         assert abs(decoded.audio.shape[0] - stereo.shape[0]) <= sr * 0.05
+
+
+def test_preview_segment_selects_loud_dynamic_chorus_region() -> None:
+    from mastering.preview import select_preview_segment
+
+    sr = 48000
+    duration_sec = 70.0
+    n = int(sr * duration_sec)
+    t = np.arange(n, dtype=np.float64) / sr
+
+    # Quiet verse (0-25s), loud dynamic chorus (25-55s), quiet outro (55-70s)
+    tone = np.sin(2.0 * np.pi * 220.0 * t) + 0.5 * np.sin(2.0 * np.pi * 880.0 * t)
+    # Add dynamic rhythmic pulses inside chorus so local LRA + loudness both peak there
+    chorus_mask = (t >= 25.0) & (t < 55.0)
+    chorus_env = 0.2 + 0.6 * (0.5 * (1.0 + np.sin(2.0 * np.pi * 0.25 * t)))
+    env = np.where(chorus_mask, chorus_env, 0.03)
+    stereo = np.column_stack([tone * env, tone * env])
+
+    segment = select_preview_segment(stereo, sr, duration_sec=30.0)
+
+    assert segment.audio.shape == (int(30.0 * sr), 2)
+    assert segment.duration_sec == pytest.approx(30.0)
+    # Chosen 30s window should center squarely on the 25-55s chorus
+    assert 20.0 <= segment.start_sec <= 30.0
+
+
+def test_preview_segment_returns_full_audio_when_shorter_than_window() -> None:
+    from mastering.preview import select_preview_segment
+
+    sr = 48000
+    short = _sine_stereo(sr, seconds=12.0)
+
+    segment = select_preview_segment(short, sr, duration_sec=30.0)
+
+    assert segment.start_sec == 0.0
+    assert segment.audio.shape == short.shape
+    assert segment.duration_sec == pytest.approx(12.0)
+    np.testing.assert_array_equal(segment.audio, short)
+
+
+def test_preview_segment_supports_explicit_start_sec_override() -> None:
+    from mastering.preview import select_preview_segment
+
+    sr = 48000
+    stereo = _sine_stereo(sr, seconds=45.0)
+
+    segment = select_preview_segment(stereo, sr, duration_sec=30.0, start_sec=10.0)
+
+    assert segment.start_sec == pytest.approx(10.0)
+    assert segment.audio.shape == (int(30.0 * sr), 2)
+    s0 = int(10.0 * sr)
+    np.testing.assert_array_equal(segment.audio, stereo[s0 : s0 + int(30.0 * sr)])
+
