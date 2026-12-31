@@ -51,13 +51,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
-    url = f"http://{args.host}:{args.port}"
+    browser_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+    url = f"http://{browser_host}:{args.port}"
     print(f"Stereo Mastering Studio running at {url} (data dir: {args.data_dir.resolve()})")
 
-    if args.open:
-        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-
     app = create_app(data_dir=args.data_dir, max_workers=args.workers)
+    if args.open:
+        timer = threading.Timer(1.0, lambda: webbrowser.open(url))
+        timer.daemon = True
+        timer.start()
+
     uvicorn.run(app, host=args.host, port=args.port)
 
 
