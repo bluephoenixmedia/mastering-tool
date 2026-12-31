@@ -65,6 +65,7 @@ export const App: React.FC = () => {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [mode, setMode] = useState<ABMode>("B");
+  const [bypassAll, setBypassAll] = useState(false);
   const [loop, setLoop] = useState(true);
   const [playheadSec, setPlayheadSec] = useState(0);
 
@@ -153,6 +154,8 @@ export const App: React.FC = () => {
             profile_id: next.profileId,
             intensity: next.intensity,
             stereo_enhance: next.stereoEnhance,
+            profile_enabled: next.profileEnabled,
+            target_enabled: next.targetEnabled,
             target_lufs: next.targetLufs,
             target_dbtp: next.targetDbtp,
             start_sec: startSec,
@@ -200,6 +203,8 @@ export const App: React.FC = () => {
       setControls({
         ...DEFAULT_STUDIO_CONTROLS,
         profileId: created.profile_id,
+        profileEnabled: created.controls.profile_enabled ?? true,
+        targetEnabled: created.controls.target_enabled ?? true,
         intensity: created.controls.intensity,
         stereoEnhance: created.controls.stereo_enhance,
         targetId: inferTargetId(created.controls.target_lufs, targets),
@@ -245,6 +250,8 @@ export const App: React.FC = () => {
       setControls({
         ...DEFAULT_STUDIO_CONTROLS,
         profileId: latest.profile_id,
+        profileEnabled: latest.controls.profile_enabled ?? true,
+        targetEnabled: latest.controls.target_enabled ?? true,
         intensity: latest.controls.intensity,
         stereoEnhance: latest.controls.stereo_enhance,
         targetId: inferTargetId(latest.controls.target_lufs, targets),
@@ -361,6 +368,7 @@ export const App: React.FC = () => {
             <ABPlayerBar
               isPlaying={isPlaying}
               mode={mode}
+              bypassAll={bypassAll}
               loudnessMatch={controls.loudnessMatch}
               loop={loop}
               busy={busy}
@@ -370,6 +378,11 @@ export const App: React.FC = () => {
               onSetMode={(nextMode) => {
                 setMode(nextMode);
                 playerRef.current?.setMode(nextMode);
+              }}
+              onToggleBypassAll={() => {
+                const next = !bypassAll;
+                setBypassAll(next);
+                playerRef.current?.setBypassAll(next);
               }}
               onToggleLoudnessMatch={() => {
                 setControls((prev) => {
@@ -392,6 +405,12 @@ export const App: React.FC = () => {
             controls={controls}
             hasCustomReference={hasCustomRef}
             renderingPreview={renderingPreview}
+            onToggleProfileEnabled={(profileEnabled) =>
+              applyControlsAndPreview((prev) => ({ ...prev, profileEnabled }))
+            }
+            onToggleTargetEnabled={(targetEnabled) =>
+              applyControlsAndPreview((prev) => ({ ...prev, targetEnabled }))
+            }
             onSelectProfile={(profileId) =>
               applyControlsAndPreview((prev) => ({ ...prev, profileId }))
             }

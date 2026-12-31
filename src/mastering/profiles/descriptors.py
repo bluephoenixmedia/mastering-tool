@@ -22,7 +22,7 @@ _BUILTINS_PATH = Path(__file__).with_name("builtins.json")
 
 @dataclasses.dataclass(frozen=True)
 class ReferenceProfile:
-    """Parametric tonal, dynamic, and stereo target descriptor."""
+    """Parametric tonal, dynamic, stereo, and voicing target descriptor."""
 
     id: str
     name: str
@@ -30,6 +30,12 @@ class ReferenceProfile:
     spectral_shape_db: tuple[float, ...]
     target_crest_db: float
     target_side_ratio_db: float
+    # Musical voicing & character (zeros/neutral defaults for custom references)
+    eq_voicing_db: tuple[float, ...] = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    match_strength: float = 0.55
+    comp_attack_ms: float = 22.0
+    comp_release_ms: float = 130.0
+    warmth_drive: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -39,10 +45,16 @@ class ReferenceProfile:
             "spectral_shape_db": list(self.spectral_shape_db),
             "target_crest_db": self.target_crest_db,
             "target_side_ratio_db": self.target_side_ratio_db,
+            "eq_voicing_db": list(self.eq_voicing_db),
+            "match_strength": self.match_strength,
+            "comp_attack_ms": self.comp_attack_ms,
+            "comp_release_ms": self.comp_release_ms,
+            "warmth_drive": self.warmth_drive,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ReferenceProfile:
+        voicing = data.get("eq_voicing_db", (0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
         return cls(
             id=str(data["id"]),
             name=str(data["name"]),
@@ -50,21 +62,39 @@ class ReferenceProfile:
             spectral_shape_db=tuple(float(v) for v in data["spectral_shape_db"]),
             target_crest_db=float(data["target_crest_db"]),
             target_side_ratio_db=float(data["target_side_ratio_db"]),
+            eq_voicing_db=tuple(float(v) for v in voicing),
+            match_strength=float(data.get("match_strength", 0.55)),
+            comp_attack_ms=float(data.get("comp_attack_ms", 22.0)),
+            comp_release_ms=float(data.get("comp_release_ms", 130.0)),
+            warmth_drive=float(data.get("warmth_drive", 0.0)),
         )
 
 
 def measure_spectral_envelope_db(audio: np.ndarray, sample_rate: int) -> np.ndarray:
-    """Compute zero-mean 1/3-octave smoothed Welch PSD spectral shape in dB."""
+    """Compute zero-mean integrated 1/3-octave band power (pink-flat RTA) in dB.
+
+    Integrates Welch PSD across each 1/3-octave band (`sum(psd) * df`) so pink
+    noise measures flat (0 dB across bands), matching real mastering RTA meters.
+    """
     mono = 0.5 * (audio[:, 0] + audio[:, 1])
-    freqs, psd = signal.welch(
-        mono, fs=sample_rate, nperseg=min(8192, len(mono)), window="hann"
-    )
+    nperseg = min(16384, len(mono))
+    freqs, psd = signal.welch(mono, fs=sample_rate, nperseg=nperseg, window="hann")
+    df = float(freqs[1] - freqs[0]) if len(freqs) > 1 else 1.0
+
     band_db = np.zeros(len(_THIRD_OCTAVE_ARRAY), dtype=np.float64)
     half_bw = 2.0 ** (1.0 / 6.0)
     for idx, fc in enumerate(_THIRD_OCTAVE_ARRAY):
-        mask = (freqs >= fc / half_bw) & (freqs <= fc * half_bw)
-        power = float(np.mean(psd[mask])) if np.any(mask) else 1e-12
+        lo = fc / half_bw
+        hi = fc * half_bw
+        mask = (freqs >= lo) & (freqs <= hi)
+        if np.any(mask):
+            power = float(np.sum(psd[mask]) * df)
+        else:
+            # Fallback for very low bins if nperseg is small
+            nearest = int(np.argmin(np.abs(freqs - fc)))
+            power = float(psd[nearest] * (hi - lo))
         band_db[idx] = 10.0 * math.log10(max(power, 1e-12))
+
     band_db -= float(np.mean(band_db))
     return band_db
 
@@ -95,6 +125,7 @@ def extract_reference_profile(
         spectral_shape_db=tuple(float(v) for v in band_db),
         target_crest_db=float(crest_db),
         target_side_ratio_db=float(side_ratio_db),
+        match_strength=0.75,
     )
 
 
@@ -102,7 +133,6 @@ def _load_builtins() -> dict[str, ReferenceProfile]:
     raw = json.loads(_BUILTINS_PATH.read_text(encoding="utf-8"))
     profiles: dict[str, ReferenceProfile] = {}
     for item in raw:
-        # Ensure zero-mean normalization on load
         arr = np.array(item["spectral_shape_db"], dtype=np.float64)
         arr -= float(np.mean(arr))
         item = {**item, "spectral_shape_db": arr.tolist()}

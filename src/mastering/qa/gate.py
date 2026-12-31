@@ -83,6 +83,7 @@ def run_qa_gate(
     export_format: ExportFormat,
     platform_target: PlatformTarget,
     attempts: int = 1,
+    enforce_target: bool = True,
 ) -> QAReport:
     """Re-read rendered file from disk and enforce all 4 QA Gate invariants."""
     path = Path(output_path)
@@ -161,7 +162,7 @@ def run_qa_gate(
         if measured_dbtp > 0.0:
             failures.append(f"true_peak clipping detected: {measured_dbtp:.2f} dBTP > 0.0 dBFS")
             codes.append(QAFailureCode.TRUE_PEAK_CLIPPING)
-        elif measured_dbtp > platform_target.target_dbtp + 0.05:
+        elif enforce_target and measured_dbtp > platform_target.target_dbtp + 0.05:
             failures.append(
                 f"true_peak overshoot: {measured_dbtp:.2f} dBTP > {platform_target.target_dbtp:.2f} dBTP"
             )
@@ -173,7 +174,7 @@ def run_qa_gate(
             measured_lufs = None
         else:
             measured_lufs = round(raw_lufs, 3)
-            if abs(raw_lufs - platform_target.target_lufs) > 0.5:
+            if enforce_target and abs(raw_lufs - platform_target.target_lufs) > 0.5:
                 failures.append(
                     f"lufs out of tolerance: {raw_lufs:.2f} LUFS vs target {platform_target.target_lufs:.2f} LUFS"
                 )
@@ -211,13 +212,19 @@ def render_and_verify(
     rendered = render(audio, sample_rate, plan, controls, platform_target)
     encode_audio(rendered.audio, sample_rate, out_path, export_format)
     report = run_qa_gate(
-        out_path, expected_samples, sample_rate, export_format, platform_target, attempts=1
+        out_path,
+        expected_samples,
+        sample_rate,
+        export_format,
+        platform_target,
+        attempts=1,
+        enforce_target=controls.target_enabled,
     )
     if report.passed:
         return report
 
     code_set = set(report.failure_codes)
-    if code_set and code_set.issubset(_RETRYABLE_CODES):
+    if controls.target_enabled and code_set and code_set.issubset(_RETRYABLE_CODES):
         retry_ceiling = (
             platform_target.target_dbtp - 0.3
             if QAFailureCode.TRUE_PEAK_OVERSHOOT in code_set

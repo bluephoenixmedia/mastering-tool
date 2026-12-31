@@ -39,6 +39,8 @@ class PreviewRequest(BaseModel):
     profile_id: str = "balanced"
     intensity: float = Field(default=0.7, ge=0.0, le=1.0)
     stereo_enhance: bool = False
+    profile_enabled: bool = True
+    target_enabled: bool = True
     target_lufs: float = Field(default=-14.0, ge=-20.0, le=-8.0)
     target_dbtp: float | None = None
     start_sec: float | None = Field(default=None, ge=0.0)
@@ -154,6 +156,8 @@ def build_router() -> APIRouter:
         controls_dict: dict[str, Any] = {
             "intensity": 0.7,
             "stereo_enhance": False,
+            "profile_enabled": True,
+            "target_enabled": True,
             "target_lufs": default_target.target_lufs,
             "target_dbtp": default_target.target_dbtp,
         }
@@ -236,6 +240,8 @@ def build_router() -> APIRouter:
         controls = MasteringControls(
             intensity=float(job.controls.get("intensity", 0.7)),
             stereo_enhance=bool(job.controls.get("stereo_enhance", False)),
+            profile_enabled=bool(job.controls.get("profile_enabled", True)),
+            target_enabled=bool(job.controls.get("target_enabled", True)),
         )
         target = PlatformTarget.custom(
             target_lufs=float(job.controls.get("target_lufs", -14.0)),
@@ -293,6 +299,8 @@ def build_router() -> APIRouter:
         controls = MasteringControls(
             intensity=body.intensity,
             stereo_enhance=body.stereo_enhance,
+            profile_enabled=body.profile_enabled,
+            target_enabled=body.target_enabled,
         )
         rendered = render(segment.audio, decoded.sample_rate, plan, controls, target)
         encode_audio(
@@ -309,6 +317,8 @@ def build_router() -> APIRouter:
             controls={
                 "intensity": controls.intensity,
                 "stereo_enhance": controls.stereo_enhance,
+                "profile_enabled": controls.profile_enabled,
+                "target_enabled": controls.target_enabled,
                 "target_lufs": target.target_lufs,
                 "target_dbtp": target.target_dbtp,
             },

@@ -9,6 +9,7 @@ import pyloudnorm as pyln
 from scipy import optimize, signal
 
 from mastering.engine.dsp import (
+    apply_analog_warmth,
     apply_bus_compressor,
     apply_stereo_width,
     apply_true_peak_limiter,
@@ -48,7 +49,11 @@ def analyze(
     """Phase 1: Measure input stereo audio and emit a serializable MasteringPlan."""
     band_db = measure_spectral_envelope_db(audio, sample_rate)
     ref_shape = np.array(reference_profile.spectral_shape_db, dtype=np.float64)
-    target_delta_db = np.clip(ref_shape - band_db, -6.0, 6.0)
+    # Apply gentle, musical tonal-balance correction (bounded to +-2.2 dB for built-ins)
+    max_corr = 5.0 if reference_profile.id == "custom" else 2.2
+    target_delta_db = np.clip(
+        (ref_shape - band_db) * reference_profile.match_strength, -max_corr, max_corr
+    )
 
     def residuals(gains: np.ndarray) -> np.ndarray:
         bands = [
@@ -57,17 +62,20 @@ def analyze(
         ]
         response = eq_chain_response_db(bands, _THIRD_OCTAVE_ARRAY, sample_rate)
         response -= float(np.mean(response))
-        return np.concatenate([response - target_delta_db, 0.15 * gains])
+        return np.concatenate([response - target_delta_db, 0.25 * gains])
 
     fit = optimize.least_squares(
         residuals,
         x0=np.zeros(len(_EQ_BAND_LAYOUT), dtype=np.float64),
-        bounds=(-6.0, 6.0),
+        bounds=(-max_corr, max_corr),
         max_nfev=80,
     )
+    voicing = reference_profile.eq_voicing_db
+    if len(voicing) != len(_EQ_BAND_LAYOUT):
+        voicing = (0.0,) * len(_EQ_BAND_LAYOUT)
     eq_bands = tuple(
-        EQBand(kind, freq, q, float(g))
-        for (kind, freq, q), g in zip(_EQ_BAND_LAYOUT, fit.x)
+        EQBand(kind, freq, q, float(np.clip(g + v, -6.0, 6.0)))
+        for (kind, freq, q), g, v in zip(_EQ_BAND_LAYOUT, fit.x, voicing)
     )
 
     meter = pyln.Meter(sample_rate)
@@ -102,10 +110,11 @@ def analyze(
         eq_bands=eq_bands,
         comp_threshold_db=comp_threshold_db,
         comp_ratio=comp_ratio,
-        comp_attack_ms=15.0,
-        comp_release_ms=120.0,
+        comp_attack_ms=reference_profile.comp_attack_ms,
+        comp_release_ms=reference_profile.comp_release_ms,
         comp_knee_db=4.0,
         side_gain_delta_db=side_gain_delta_db,
+        warmth_drive=reference_profile.warmth_drive,
         input_lufs=input_lufs,
         input_crest_db=input_crest_db,
         input_side_ratio_db=input_side_ratio_db,
@@ -124,7 +133,7 @@ def render(
     alpha = float(np.clip(controls.intensity, 0.0, 1.0))
     processed = audio.astype(np.float64, copy=True)
 
-    if alpha > 0.0:
+    if controls.profile_enabled and alpha > 0.0:
         sos = np.vstack([
             biquad_sos(b.kind, b.freq_hz, b.q, alpha * b.gain_db, sample_rate)
             for b in plan.eq_bands
@@ -142,22 +151,26 @@ def render(
             knee_db=plan.comp_knee_db,
         )
 
-        if controls.stereo_enhance:
-            processed = apply_stereo_width(
-                processed, sample_rate, alpha * plan.side_gain_delta_db
-            )
+        if plan.warmth_drive > 0.0:
+            processed = apply_analog_warmth(processed, alpha * plan.warmth_drive)
+
+    if controls.target_enabled and controls.stereo_enhance and alpha > 0.0:
+        processed = apply_stereo_width(
+            processed, sample_rate, alpha * plan.side_gain_delta_db
+        )
 
     meter = pyln.Meter(sample_rate)
     out = processed
-    for _ in range(3):
-        cur_lufs = float(meter.integrated_loudness(out))
-        if not math.isfinite(cur_lufs):
-            break
-        err_lu = platform_target.target_lufs - cur_lufs
-        if abs(err_lu) < 0.08 and measure_true_peak_dbtp(out, sample_rate) <= platform_target.target_dbtp + 0.02:
-            break
-        out = out * (10.0 ** (err_lu / 20.0))
-        out = apply_true_peak_limiter(out, sample_rate, ceiling_dbtp=platform_target.target_dbtp)
+    if controls.target_enabled:
+        for _ in range(3):
+            cur_lufs = float(meter.integrated_loudness(out))
+            if not math.isfinite(cur_lufs):
+                break
+            err_lu = platform_target.target_lufs - cur_lufs
+            if abs(err_lu) < 0.08 and measure_true_peak_dbtp(out, sample_rate) <= platform_target.target_dbtp + 0.02:
+                break
+            out = out * (10.0 ** (err_lu / 20.0))
+            out = apply_true_peak_limiter(out, sample_rate, ceiling_dbtp=platform_target.target_dbtp)
 
     final_lufs = float(meter.integrated_loudness(out))
     final_dbtp = measure_true_peak_dbtp(out, sample_rate)

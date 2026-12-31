@@ -401,3 +401,64 @@ body {
   border-color: #f85149;
   color: #ffb4ae;
 }
+
+.ab-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.btn.bypass-active {
+  background: #b45309;
+  border-color: #f59e0b;
+  color: #fffbeb;
+  font-weight: 600;
+}
+
+.bypass-banner {
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+  font-size: 0.83rem;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid #30363d;
+  background: #0d1117;
+  cursor: pointer;
+}
+
+.card-bypassed {
+  border-color: #21262d;
+}
+
+.section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: opacity 0.15s ease;
+}
+
+.disabled-block {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.checkbox-pill.muted {
+  opacity: 0.45;
+}

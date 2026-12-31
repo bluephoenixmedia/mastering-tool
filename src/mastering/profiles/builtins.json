@@ -2,45 +2,65 @@
   {
     "id": "balanced",
     "name": "Balanced",
-    "description": "Transparent, neutral reference curve with gentle bus glue and natural stereo image.",
+    "description": "Transparent commercial tonal polish with gentle bus glue and natural stereo image.",
     "spectral_shape_db": [
-      5.4, 5.0, 4.6, 4.2, 3.8, 3.4, 3.0, 2.6, 2.2, 1.8, 1.4, 1.0, 0.6, 0.2,
-      -0.2, -0.6, -1.0, -1.4, -1.8, -2.2, -2.6, -3.0, -3.4, -3.8, -4.2, -4.6, -5.0, -5.4
+      -5.0, -2.5, 0.5, 2.0, 2.5, 2.5, 2.0, 1.5, 1.2, 1.0, 0.8, 0.6, 0.5, 0.4,
+      0.2, 0.0, -0.2, -0.3, -0.4, -0.5, -0.6, -0.7, -0.8, -1.0, -1.4, -2.0, -3.0, -4.5
     ],
     "target_crest_db": 11.5,
-    "target_side_ratio_db": -7.5
+    "target_side_ratio_db": -7.5,
+    "eq_voicing_db": [0.3, -0.3, 0.0, 0.2, 0.3, 0.4],
+    "match_strength": 0.30,
+    "comp_attack_ms": 25.0,
+    "comp_release_ms": 140.0,
+    "warmth_drive": 0.0
   },
   {
     "id": "warm",
     "name": "Warm",
-    "description": "Subtle low-mid body and smooth top-end roll-off for organic warmth.",
+    "description": "Rich low-mid body, silky top-end smoothness, opto-style glue, and subtle analog tape warmth.",
     "spectral_shape_db": [
-      6.6, 6.2, 5.8, 5.4, 5.0, 4.6, 4.2, 3.8, 3.4, 3.0, 2.6, 1.0, 0.6, 0.2,
-      -0.2, -0.6, -1.0, -1.4, -1.8, -2.2, -2.6, -3.0, -3.4, -5.0, -5.4, -5.8, -6.2, -6.6
+      -4.5, -2.0, 1.0, 2.5, 3.2, 3.3, 2.8, 2.3, 2.0, 1.7, 1.3, 0.9, 0.6, 0.4,
+      0.1, -0.2, -0.5, -0.7, -0.9, -1.1, -1.3, -1.6, -1.9, -2.3, -2.8, -3.5, -4.6, -6.2
     ],
-    "target_crest_db": 12.0,
-    "target_side_ratio_db": -8.0
+    "target_crest_db": 11.0,
+    "target_side_ratio_db": -8.2,
+    "eq_voicing_db": [1.6, 1.1, 0.2, -0.6, -1.0, -1.4],
+    "match_strength": 0.25,
+    "comp_attack_ms": 20.0,
+    "comp_release_ms": 180.0,
+    "warmth_drive": 0.28
   },
   {
     "id": "punchy",
     "name": "Punchy",
-    "description": "Tight low-end focus, clean low-mids, crisp presence, and firmer bus dynamics.",
+    "description": "Tight sub/kick weight, clean low-mids, crisp presence, and snappy VCA bus compression.",
     "spectral_shape_db": [
-      5.2, 5.2, 6.4, 6.0, 5.6, 5.2, 4.8, 2.4, 2.0, 0.8, 0.4, 0.0, -0.4, 0.0,
-      -0.4, -0.8, -1.2, -1.6, -2.0, -1.0, -1.4, -1.8, -2.2, -4.0, -4.4, -4.8, -5.2, -5.6
+      -4.0, -1.5, 1.8, 3.2, 3.5, 3.0, 2.0, 1.0, 0.4, 0.0, 0.0, 0.2, 0.3, 0.4,
+      0.3, 0.2, 0.2, 0.3, 0.4, 0.5, 0.4, 0.2, 0.0, -0.5, -1.2, -2.0, -3.0, -4.5
     ],
-    "target_crest_db": 9.5,
-    "target_side_ratio_db": -6.5
+    "target_crest_db": 9.2,
+    "target_side_ratio_db": -6.5,
+    "eq_voicing_db": [2.2, -1.4, -0.3, 1.4, 0.8, 0.6],
+    "match_strength": 0.30,
+    "comp_attack_ms": 30.0,
+    "comp_release_ms": 80.0,
+    "warmth_drive": 0.18
   },
   {
     "id": "bright",
     "name": "Bright",
-    "description": "Airy high-shelf shimmer and open upper-mid clarity with lighter dynamics.",
+    "description": "Open upper-mid clarity, airy high-shelf sheen, clean lows, and light transparent dynamics.",
     "spectral_shape_db": [
-      4.4, 4.0, 3.6, 3.2, 2.8, 2.4, 2.6, 2.2, 1.8, 1.4, 1.0, 0.6, 0.2, -0.2,
-      -0.6, -1.0, -1.4, -1.8, -2.2, -2.6, -3.0, -3.4, -1.6, -2.0, -2.4, -2.8, -3.2, -3.6
+      -6.0, -3.5, -0.5, 1.0, 1.6, 1.6, 1.3, 1.0, 0.8, 0.6, 0.5, 0.4, 0.4, 0.4,
+      0.4, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.1, 0.8, 0.3, -0.5, -1.8
     ],
-    "target_crest_db": 12.5,
-    "target_side_ratio_db": -6.0
+    "target_crest_db": 12.2,
+    "target_side_ratio_db": -6.0,
+    "eq_voicing_db": [-0.8, -0.6, 0.2, 0.9, 1.6, 2.4],
+    "match_strength": 0.30,
+    "comp_attack_ms": 30.0,
+    "comp_release_ms": 120.0,
+    "warmth_drive": 0.0
   }
 ]
