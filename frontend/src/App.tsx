@@ -1,26 +1,70 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  deleteJob,
+  enqueueExport,
+  type ExportFormatValue,
   fetchDecodedAudioBuffer,
+  fetchJob,
+  fetchProfilesAndTargets,
+  listJobs,
   type MasteringJob,
+  type PlatformTargetInfo,
+  type ReferenceProfileInfo,
   updatePreview,
+  uploadCustomReference,
   uploadMasteringJob,
 } from "./api/client";
 import { ABAudioPlayer, type ABMode } from "./audio/abPlayer";
 import { ABPlayerBar } from "./components/ABPlayerBar";
+import { ExportPanel } from "./components/ExportPanel";
+import { JobHistoryPanel } from "./components/JobHistoryPanel";
+import { MasteringControlsPanel } from "./components/MasteringControlsPanel";
 import { WaveformPreview } from "./components/WaveformPreview";
+import {
+  createDebouncedRunner,
+  DEFAULT_STUDIO_CONTROLS,
+  effectiveTruePeakCeiling,
+  type StudioControlsState,
+} from "./state/controls";
+
+function inferTargetId(lufs: number, targets: PlatformTargetInfo[]): StudioControlsState["targetId"] {
+  const match = targets.find((t) => Math.abs(t.target_lufs - lufs) < 0.05);
+  return (match?.id as StudioControlsState["targetId"]) ?? "custom";
+}
 
 export const App: React.FC = () => {
   const playerRef = useRef<ABAudioPlayer | null>(null);
+  const [profiles, setProfiles] = useState<ReferenceProfileInfo[]>([]);
+  const [targets, setTargets] = useState<PlatformTargetInfo[]>([]);
+  const [history, setHistory] = useState<MasteringJob[]>([]);
+
   const [job, setJob] = useState<MasteringJob | null>(null);
+  const [controls, setControls] = useState<StudioControlsState>(DEFAULT_STUDIO_CONTROLS);
+  const [hasCustomRef, setHasCustomRef] = useState(false);
+  const [exportFormat, setExportFormat] = useState<ExportFormatValue>("wav24");
+
   const [busy, setBusy] = useState(false);
+  const [renderingPreview, setRenderingPreview] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [draggingFile, setDraggingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [mode, setMode] = useState<ABMode>("B");
-  const [loudnessMatch, setLoudnessMatch] = useState(true);
   const [loop, setLoop] = useState(true);
   const [playheadSec, setPlayheadSec] = useState(0);
+
+  useEffect(() => {
+    void Promise.all([fetchProfilesAndTargets(), listJobs()])
+      .then(([meta, jobs]) => {
+        setProfiles(meta.profiles);
+        setTargets(meta.targets);
+        setHistory(jobs);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to initialize studio");
+      });
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -36,6 +80,27 @@ export const App: React.FC = () => {
       playerRef.current = null;
     };
   }, []);
+
+  // Poll active Mastering Job while queued or processing
+  useEffect(() => {
+    if (!job || (job.status !== "queued" && job.status !== "processing")) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void fetchJob(job.id)
+        .then((latest) => {
+          setJob((prev) => (prev && prev.id === latest.id ? { ...latest, waveform: prev.waveform } : latest));
+          setHistory((prev) => prev.map((item) => (item.id === latest.id ? latest : item)));
+          if (latest.status === "completed" || latest.status === "failed") {
+            setExporting(false);
+          }
+        })
+        .catch(() => {
+          // keep polling transiently
+        });
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [job?.id, job?.status]);
 
   const ensurePlayer = (): ABAudioPlayer => {
     if (!playerRef.current) {
@@ -58,12 +123,66 @@ export const App: React.FC = () => {
     );
   };
 
+  const debouncedPreview = useMemo(
+    () =>
+      createDebouncedRunner<{ jobId: string; next: StudioControlsState; startSec?: number }>(
+        ({ jobId, next, startSec }) => {
+          setRenderingPreview(true);
+          setError(null);
+          void updatePreview(jobId, {
+            profile_id: next.profileId,
+            intensity: next.intensity,
+            stereo_enhance: next.stereoEnhance,
+            target_lufs: next.targetLufs,
+            target_dbtp: next.targetDbtp,
+            start_sec: startSec,
+          })
+            .then(async (updated) => {
+              setJob((prev) => (prev && prev.id === updated.id ? { ...updated, waveform: prev.waveform } : updated));
+              await loadJobPreviews(updated);
+            })
+            .catch((err) => {
+              setError(err instanceof Error ? err.message : "Preview update failed");
+            })
+            .finally(() => setRenderingPreview(false));
+        },
+        250
+      ),
+    []
+  );
+
+  useEffect(() => () => debouncedPreview.cancel(), [debouncedPreview]);
+
+  const applyControlsAndPreview = (
+    updater: (prev: StudioControlsState) => StudioControlsState,
+    startSec?: number
+  ) => {
+    setControls((prev) => {
+      const next = updater(prev);
+      if (job) {
+        debouncedPreview.schedule({ jobId: job.id, next, startSec });
+      }
+      return next;
+    });
+  };
+
   const handleUpload = async (file: File) => {
     setError(null);
     setBusy(true);
     try {
       const created = await uploadMasteringJob(file);
       setJob(created);
+      setHasCustomRef(created.profile_id === "custom");
+      setControls({
+        ...DEFAULT_STUDIO_CONTROLS,
+        profileId: created.profile_id,
+        intensity: created.controls.intensity,
+        stereoEnhance: created.controls.stereo_enhance,
+        targetId: inferTargetId(created.controls.target_lufs, targets),
+        targetLufs: created.controls.target_lufs,
+        targetDbtp: created.controls.target_dbtp,
+      });
+      setHistory((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
       await loadJobPreviews(created);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
@@ -72,25 +191,72 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleReposition = async (newStartSec: number) => {
+  const handleUploadCustomReference = async (file: File) => {
     if (!job) return;
+    setError(null);
+    setRenderingPreview(true);
+    try {
+      const updated = await uploadCustomReference(job.id, file);
+      setHasCustomRef(true);
+      setControls((prev) => ({ ...prev, profileId: "custom" }));
+      setJob((prev) => (prev ? { ...updated, waveform: prev.waveform } : updated));
+      await loadJobPreviews(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Custom reference upload failed");
+    } finally {
+      setRenderingPreview(false);
+    }
+  };
+
+  const handleSelectHistoryJob = async (selected: MasteringJob) => {
     setError(null);
     setBusy(true);
     try {
-      const updated = await updatePreview(job.id, {
-        profile_id: job.profile_id,
-        intensity: job.controls.intensity,
-        stereo_enhance: job.controls.stereo_enhance,
-        target_lufs: job.controls.target_lufs,
-        target_dbtp: job.controls.target_dbtp,
-        start_sec: newStartSec,
+      const latest = await fetchJob(selected.id);
+      setJob(latest);
+      setHasCustomRef(latest.profile_id === "custom");
+      setControls({
+        ...DEFAULT_STUDIO_CONTROLS,
+        profileId: latest.profile_id,
+        intensity: latest.controls.intensity,
+        stereoEnhance: latest.controls.stereo_enhance,
+        targetId: inferTargetId(latest.controls.target_lufs, targets),
+        targetLufs: latest.controls.target_lufs,
+        targetDbtp: latest.controls.target_dbtp,
       });
-      setJob({ ...updated, waveform: job.waveform });
-      await loadJobPreviews(updated);
+      await loadJobPreviews(latest);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Preview update failed");
+      setError(err instanceof Error ? err.message : "Failed to load saved job");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDeleteHistoryJob = async (jobId: string) => {
+    setError(null);
+    try {
+      await deleteJob(jobId);
+      setHistory((prev) => prev.filter((j) => j.id !== jobId));
+      if (job?.id === jobId) {
+        playerRef.current?.pause();
+        setJob(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete job");
+    }
+  };
+
+  const handleStartExport = async () => {
+    if (!job) return;
+    setError(null);
+    setExporting(true);
+    try {
+      const queued = await enqueueExport(job.id, exportFormat);
+      setJob((prev) => (prev ? { ...queued, waveform: prev.waveform } : queued));
+      setHistory((prev) => prev.map((item) => (item.id === queued.id ? queued : item)));
+    } catch (err) {
+      setExporting(false);
+      setError(err instanceof Error ? err.message : "Failed to start export");
     }
   };
 
@@ -103,23 +269,6 @@ export const App: React.FC = () => {
       await player.play();
       setIsPlaying(true);
     }
-  };
-
-  const handleSetMode = (nextMode: ABMode) => {
-    setMode(nextMode);
-    playerRef.current?.setMode(nextMode);
-  };
-
-  const handleToggleLoudnessMatch = () => {
-    const next = !loudnessMatch;
-    setLoudnessMatch(next);
-    playerRef.current?.setLoudnessMatch(next);
-  };
-
-  const handleToggleLoop = () => {
-    const next = !loop;
-    setLoop(next);
-    playerRef.current?.setLoop(next);
   };
 
   return (
@@ -166,31 +315,95 @@ export const App: React.FC = () => {
       </section>
 
       {job && (
-        <section className="preview-section">
-          <WaveformPreview
-            peaks={job.waveform ?? []}
-            durationSec={job.duration_sec}
-            previewStartSec={job.preview.start_sec}
-            previewDurationSec={job.preview.duration_sec}
-            playheadSec={playheadSec}
-            disabled={busy}
-            onReposition={(s) => void handleReposition(s)}
+        <>
+          <section className="preview-section">
+            <WaveformPreview
+              peaks={job.waveform ?? []}
+              durationSec={job.duration_sec}
+              previewStartSec={job.preview.start_sec}
+              previewDurationSec={job.preview.duration_sec}
+              playheadSec={playheadSec}
+              disabled={busy || renderingPreview}
+              onReposition={(s) => applyControlsAndPreview((prev) => prev, s)}
+            />
+            <ABPlayerBar
+              isPlaying={isPlaying}
+              mode={mode}
+              loudnessMatch={controls.loudnessMatch}
+              loop={loop}
+              busy={busy}
+              originalLufs={job.preview.original_lufs}
+              masteredLufs={job.preview.mastered_lufs}
+              onTogglePlay={() => void handleTogglePlay()}
+              onSetMode={(nextMode) => {
+                setMode(nextMode);
+                playerRef.current?.setMode(nextMode);
+              }}
+              onToggleLoudnessMatch={() => {
+                setControls((prev) => {
+                  const next = !prev.loudnessMatch;
+                  playerRef.current?.setLoudnessMatch(next);
+                  return { ...prev, loudnessMatch: next };
+                });
+              }}
+              onToggleLoop={() => {
+                const next = !loop;
+                setLoop(next);
+                playerRef.current?.setLoop(next);
+              }}
+            />
+          </section>
+
+          <MasteringControlsPanel
+            profiles={profiles}
+            targets={targets}
+            controls={controls}
+            hasCustomReference={hasCustomRef}
+            renderingPreview={renderingPreview}
+            onSelectProfile={(profileId) =>
+              applyControlsAndPreview((prev) => ({ ...prev, profileId }))
+            }
+            onUploadCustomReference={(f) => void handleUploadCustomReference(f)}
+            onChangeIntensity={(intensity) =>
+              applyControlsAndPreview((prev) => ({ ...prev, intensity }))
+            }
+            onToggleStereoEnhance={(stereoEnhance) =>
+              applyControlsAndPreview((prev) => ({ ...prev, stereoEnhance }))
+            }
+            onSelectTargetPreset={(t) =>
+              applyControlsAndPreview((prev) => ({
+                ...prev,
+                targetId: t.id as StudioControlsState["targetId"],
+                targetLufs: t.target_lufs,
+                targetDbtp: t.target_dbtp,
+              }))
+            }
+            onChangeCustomLufs={(lufs) =>
+              applyControlsAndPreview((prev) => ({
+                ...prev,
+                targetId: "custom",
+                targetLufs: lufs,
+                targetDbtp: effectiveTruePeakCeiling(lufs),
+              }))
+            }
           />
-          <ABPlayerBar
-            isPlaying={isPlaying}
-            mode={mode}
-            loudnessMatch={loudnessMatch}
-            loop={loop}
-            busy={busy}
-            originalLufs={job.preview.original_lufs}
-            masteredLufs={job.preview.mastered_lufs}
-            onTogglePlay={() => void handleTogglePlay()}
-            onSetMode={handleSetMode}
-            onToggleLoudnessMatch={handleToggleLoudnessMatch}
-            onToggleLoop={handleToggleLoop}
+
+          <ExportPanel
+            job={job}
+            exportFormat={exportFormat}
+            exporting={exporting}
+            onChangeFormat={setExportFormat}
+            onStartExport={() => void handleStartExport()}
           />
-        </section>
+        </>
       )}
+
+      <JobHistoryPanel
+        jobs={history}
+        activeJobId={job?.id ?? null}
+        onSelectJob={(j) => void handleSelectHistoryJob(j)}
+        onDeleteJob={(id) => void handleDeleteHistoryJob(id)}
+      />
     </main>
   );
 };
