@@ -1,0 +1,46 @@
+[
+  {
+    "id": "balanced",
+    "name": "Balanced",
+    "description": "Transparent, neutral reference curve with gentle bus glue and natural stereo image.",
+    "spectral_shape_db": [
+      5.4, 5.0, 4.6, 4.2, 3.8, 3.4, 3.0, 2.6, 2.2, 1.8, 1.4, 1.0, 0.6, 0.2,
+      -0.2, -0.6, -1.0, -1.4, -1.8, -2.2, -2.6, -3.0, -3.4, -3.8, -4.2, -4.6, -5.0, -5.4
+    ],
+    "target_crest_db": 11.5,
+    "target_side_ratio_db": -7.5
+  },
+  {
+    "id": "warm",
+    "name": "Warm",
+    "description": "Subtle low-mid body and smooth top-end roll-off for organic warmth.",
+    "spectral_shape_db": [
+      6.6, 6.2, 5.8, 5.4, 5.0, 4.6, 4.2, 3.8, 3.4, 3.0, 2.6, 1.0, 0.6, 0.2,
+      -0.2, -0.6, -1.0, -1.4, -1.8, -2.2, -2.6, -3.0, -3.4, -5.0, -5.4, -5.8, -6.2, -6.6
+    ],
+    "target_crest_db": 12.0,
+    "target_side_ratio_db": -8.0
+  },
+  {
+    "id": "punchy",
+    "name": "Punchy",
+    "description": "Tight low-end focus, clean low-mids, crisp presence, and firmer bus dynamics.",
+    "spectral_shape_db": [
+      5.2, 5.2, 6.4, 6.0, 5.6, 5.2, 4.8, 2.4, 2.0, 0.8, 0.4, 0.0, -0.4, 0.0,
+      -0.4, -0.8, -1.2, -1.6, -2.0, -1.0, -1.4, -1.8, -2.2, -4.0, -4.4, -4.8, -5.2, -5.6
+    ],
+    "target_crest_db": 9.5,
+    "target_side_ratio_db": -6.5
+  },
+  {
+    "id": "bright",
+    "name": "Bright",
+    "description": "Airy high-shelf shimmer and open upper-mid clarity with lighter dynamics.",
+    "spectral_shape_db": [
+      4.4, 4.0, 3.6, 3.2, 2.8, 2.4, 2.6, 2.2, 1.8, 1.4, 1.0, 0.6, 0.2, -0.2,
+      -0.6, -1.0, -1.4, -1.8, -2.2, -2.6, -3.0, -3.4, -1.6, -2.0, -2.4, -2.8, -3.2, -3.6
+    ],
+    "target_crest_db": 12.5,
+    "target_side_ratio_db": -6.0
+  }
+]
