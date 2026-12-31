@@ -35,6 +35,7 @@ export class ABAudioPlayer {
   private masteredGain: GainNode | null = null;
 
   private mode: ABMode = "B";
+  private bypassAll = false;
   private loudnessMatch = true;
   private loop = true;
   private originalLufs: number | null = null;
@@ -151,6 +152,11 @@ export class ABAudioPlayer {
     this.scheduleCrossfade();
   }
 
+  setBypassAll(enabled: boolean): void {
+    this.bypassAll = enabled;
+    this.scheduleCrossfade();
+  }
+
   setLoudnessMatch(enabled: boolean): void {
     this.loudnessMatch = enabled;
     this.scheduleCrossfade();
@@ -169,6 +175,10 @@ export class ABAudioPlayer {
   }
 
   private targetGains(): { aGain: number; bGain: number } {
+    if (this.bypassAll) {
+      // Overall Bypass: exact untouched Original at unity gain (1.0), zero loudness match
+      return { aGain: 1.0, bGain: 0 };
+    }
     if (this.mode === "A") {
       const aGain = this.loudnessMatch
         ? computeLoudnessMatchGain(this.originalLufs, this.masteredLufs)

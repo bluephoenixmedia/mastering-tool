@@ -98,6 +98,8 @@ class MasteringControls:
 
     intensity: float = 0.7
     stereo_enhance: bool = False
+    profile_enabled: bool = True
+    target_enabled: bool = True
 
 
 @dataclasses.dataclass(frozen=True)

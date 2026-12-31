@@ -25,6 +25,8 @@ export interface PreviewInfo {
 export interface JobControls {
   intensity: number;
   stereo_enhance: boolean;
+  profile_enabled?: boolean;
+  target_enabled?: boolean;
   target_lufs: number;
   target_dbtp: number;
 }
@@ -66,6 +68,8 @@ export interface PreviewUpdatePayload {
   profile_id: string;
   intensity: number;
   stereo_enhance: boolean;
+  profile_enabled?: boolean;
+  target_enabled?: boolean;
   target_lufs: number;
   target_dbtp?: number | null;
   start_sec?: number | null;

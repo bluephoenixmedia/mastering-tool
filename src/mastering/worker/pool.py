@@ -55,6 +55,8 @@ def _process_export_job(
         controls = MasteringControls(
             intensity=float(job.controls.get("intensity", 0.7)),
             stereo_enhance=bool(job.controls.get("stereo_enhance", False)),
+            profile_enabled=bool(job.controls.get("profile_enabled", True)),
+            target_enabled=bool(job.controls.get("target_enabled", True)),
         )
         target = PlatformTarget.custom(
             target_lufs=float(job.controls.get("target_lufs", -14.0)),

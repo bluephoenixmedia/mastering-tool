@@ -133,7 +133,7 @@ def render(
     alpha = float(np.clip(controls.intensity, 0.0, 1.0))
     processed = audio.astype(np.float64, copy=True)
 
-    if alpha > 0.0:
+    if controls.profile_enabled and alpha > 0.0:
         sos = np.vstack([
             biquad_sos(b.kind, b.freq_hz, b.q, alpha * b.gain_db, sample_rate)
             for b in plan.eq_bands
@@ -154,22 +154,23 @@ def render(
         if plan.warmth_drive > 0.0:
             processed = apply_analog_warmth(processed, alpha * plan.warmth_drive)
 
-        if controls.stereo_enhance:
-            processed = apply_stereo_width(
-                processed, sample_rate, alpha * plan.side_gain_delta_db
-            )
+    if controls.target_enabled and controls.stereo_enhance and alpha > 0.0:
+        processed = apply_stereo_width(
+            processed, sample_rate, alpha * plan.side_gain_delta_db
+        )
 
     meter = pyln.Meter(sample_rate)
     out = processed
-    for _ in range(3):
-        cur_lufs = float(meter.integrated_loudness(out))
-        if not math.isfinite(cur_lufs):
-            break
-        err_lu = platform_target.target_lufs - cur_lufs
-        if abs(err_lu) < 0.08 and measure_true_peak_dbtp(out, sample_rate) <= platform_target.target_dbtp + 0.02:
-            break
-        out = out * (10.0 ** (err_lu / 20.0))
-        out = apply_true_peak_limiter(out, sample_rate, ceiling_dbtp=platform_target.target_dbtp)
+    if controls.target_enabled:
+        for _ in range(3):
+            cur_lufs = float(meter.integrated_loudness(out))
+            if not math.isfinite(cur_lufs):
+                break
+            err_lu = platform_target.target_lufs - cur_lufs
+            if abs(err_lu) < 0.08 and measure_true_peak_dbtp(out, sample_rate) <= platform_target.target_dbtp + 0.02:
+                break
+            out = out * (10.0 ** (err_lu / 20.0))
+            out = apply_true_peak_limiter(out, sample_rate, ceiling_dbtp=platform_target.target_dbtp)
 
     final_lufs = float(meter.integrated_loudness(out))
     final_dbtp = measure_true_peak_dbtp(out, sample_rate)

@@ -367,4 +367,46 @@ def test_rta_pink_flat_and_four_profiles_produce_distinct_musical_curves() -> No
     assert plans["balanced"].warmth_drive == 0.0
 
 
+def test_individual_section_bypass_toggles_and_full_untouched_bypass() -> None:
+    from mastering.engine import MasteringControls, analyze, get_platform_target, render
+
+    sr = 48000
+    muddy = _make_muddy_mix(sr=sr, seconds=4.0)
+    plan = analyze(muddy, sr, get_builtin_profile("warm"))
+    target = get_platform_target("spotify")
+
+    # 1. Both OFF -> bit-exact untouched original audio
+    both_off = render(
+        muddy,
+        sr,
+        plan,
+        MasteringControls(intensity=1.0, stereo_enhance=True, profile_enabled=False, target_enabled=False),
+        target,
+    )
+    np.testing.assert_array_equal(both_off.audio, muddy)
+
+    # 2. Profile ON, Target OFF -> tonal/warmth applied, loudness NOT pushed to -14 LUFS
+    profile_only = render(
+        muddy,
+        sr,
+        plan,
+        MasteringControls(intensity=0.8, stereo_enhance=False, profile_enabled=True, target_enabled=False),
+        target,
+    )
+    assert not np.allclose(profile_only.audio, muddy)
+    assert abs(profile_only.output_lufs - target.target_lufs) > 2.0
+
+    # 3. Profile OFF, Target ON -> loudness hits -14 LUFS without profile EQ/warmth
+    target_only = render(
+        muddy,
+        sr,
+        plan,
+        MasteringControls(intensity=0.8, stereo_enhance=False, profile_enabled=False, target_enabled=True),
+        target,
+    )
+    assert abs(target_only.output_lufs - target.target_lufs) <= 0.5
+    assert not np.allclose(target_only.audio, profile_only.audio)
+
+
+
 

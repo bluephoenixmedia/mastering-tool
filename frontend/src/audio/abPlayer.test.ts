@@ -110,4 +110,21 @@ describe("ABAudioPlayer", () => {
     player.setLoudnessMatch(false);
     expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 10.015);
   });
+
+  it("Bypass All plays exact untouched Original at unity gain (1.0) even in mode B with loudness match ON", async () => {
+    const { ctx, gains } = createMockAudioContext();
+    const player = new ABAudioPlayer(ctx);
+    player.setBuffers({ duration: 30 } as AudioBuffer, { duration: 30 } as AudioBuffer, -20.0, -14.0);
+    await player.play();
+
+    // Currently mode B with loudnessMatch ON
+    player.setBypassAll(true);
+    expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 10.015);
+    expect(gains[1].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 10.015);
+
+    // Turning Bypass All OFF returns to mode B (Mastered = 1, Original = 0)
+    player.setBypassAll(false);
+    expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 10.015);
+    expect(gains[1].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 10.015);
+  });
 });

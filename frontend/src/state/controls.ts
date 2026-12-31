@@ -2,6 +2,8 @@ import type { MasteringJob } from "../api/client";
 
 export interface StudioControlsState {
   profileId: string;
+  profileEnabled: boolean;
+  targetEnabled: boolean;
   intensity: number;
   stereoEnhance: boolean;
   loudnessMatch: boolean;
@@ -12,6 +14,8 @@ export interface StudioControlsState {
 
 export const DEFAULT_STUDIO_CONTROLS: StudioControlsState = {
   profileId: "balanced",
+  profileEnabled: true,
+  targetEnabled: true,
   intensity: 0.7,
   stereoEnhance: false,
   loudnessMatch: true,
