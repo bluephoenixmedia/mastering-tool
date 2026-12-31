@@ -71,7 +71,8 @@ def analyze(
     )
 
     meter = pyln.Meter(sample_rate)
-    input_lufs = float(meter.integrated_loudness(audio))
+    raw_input_lufs = float(meter.integrated_loudness(audio))
+    input_lufs = raw_input_lufs if math.isfinite(raw_input_lufs) else None
 
     rms = float(np.sqrt(np.mean(audio ** 2)))
     peak = float(np.max(np.abs(audio)))

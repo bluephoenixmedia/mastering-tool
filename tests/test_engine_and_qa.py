@@ -87,8 +87,18 @@ def test_analyze_fits_non_zero_directional_eq_and_roundtrips_json() -> None:
     assert band_250.gain_db < 0.0
     assert band_6500.gain_db > 0.0
 
-    # MasteringPlan must round-trip cleanly through JSON dict
-    assert MasteringPlan.from_dict(plan.to_dict()) == plan
+    # MasteringPlan must round-trip cleanly through strict JSON (allow_nan=False)
+    import json
+    strict_json = json.dumps(plan.to_dict(), allow_nan=False)
+    assert MasteringPlan.from_dict(json.loads(strict_json)) == plan
+
+    # Bright/thin mix should boost low end and tame harsh upper mids under Warm profile
+    bright = _make_bright_thin_mix(sr=sr, seconds=6.0)
+    plan_bright = analyze(bright, sr, get_builtin_profile("warm"))
+    low_band = next(b for b in plan_bright.eq_bands if b.freq_hz == 90.0)
+    harsh_band = next(b for b in plan_bright.eq_bands if b.freq_hz == 2800.0)
+    assert low_band.gain_db > 0.0
+    assert harsh_band.gain_db < 0.0
 
 
 def test_platform_target_auto_tightens_ceiling_above_minus_14_lufs() -> None:
@@ -168,11 +178,18 @@ def test_stereo_image_enhancement_guardrail_and_opt_in_off() -> None:
     corr_on = float(np.sum(res_on.audio[:, 0] * res_on.audio[:, 1]) / max(denom, 1e-12))
     assert corr_on >= 0.19
 
-    # When stereo_enhance=False and intensity=0, stereo ratio is preserved
+    # When stereo_enhance=False at non-zero intensity, stereo width ratio stays unchanged
     res_off = render(
-        wide, sr, plan, MasteringControls(intensity=0.0, stereo_enhance=False), target
+        wide, sr, plan, MasteringControls(intensity=0.7, stereo_enhance=False), target
     )
-    assert res_off.audio.shape == wide.shape
+    inv_s2 = 1.0 / np.sqrt(2.0)
+    in_ratio = float(np.sqrt(np.mean(((wide[:, 0] - wide[:, 1]) * inv_s2) ** 2))) / float(
+        np.sqrt(np.mean(((wide[:, 0] + wide[:, 1]) * inv_s2) ** 2))
+    )
+    out_ratio = float(np.sqrt(np.mean(((res_off.audio[:, 0] - res_off.audio[:, 1]) * inv_s2) ** 2))) / float(
+        np.sqrt(np.mean(((res_off.audio[:, 0] + res_off.audio[:, 1]) * inv_s2) ** 2))
+    )
+    assert out_ratio == pytest.approx(in_ratio, rel=0.15)
 
 
 def test_qa_gate_passes_valid_rendered_wav_and_catches_corrupt_or_out_of_spec(tmp_path) -> None:
@@ -225,6 +242,7 @@ def test_qa_gate_passes_valid_rendered_wav_and_catches_corrupt_or_out_of_spec(tm
 
 
 def test_qa_gate_warns_instead_of_failing_on_near_silent_input(tmp_path) -> None:
+    import json
     from mastering.engine import MasteringControls, analyze, get_platform_target, render
     from mastering.io import ExportFormat, encode_audio
     from mastering.qa import run_qa_gate
@@ -232,6 +250,8 @@ def test_qa_gate_warns_instead_of_failing_on_near_silent_input(tmp_path) -> None
     sr = 48000
     near_silent = np.full((sr * 3, 2), 1e-6, dtype=np.float64)
     plan = analyze(near_silent, sr, get_builtin_profile("balanced"))
+    # Strict JSON serialization must succeed even when BS.1770 returns -inf
+    assert json.dumps(plan.to_dict(), allow_nan=False)
     target = get_platform_target("spotify")
     rendered = render(near_silent, sr, plan, MasteringControls(intensity=0.7), target)
 
@@ -242,27 +262,69 @@ def test_qa_gate_warns_instead_of_failing_on_near_silent_input(tmp_path) -> None
     assert any("silent" in w for w in report.warnings)
 
 
-def test_render_and_verify_retries_once_on_marginal_overshoot(tmp_path) -> None:
+def test_render_and_verify_across_bright_and_custom_ref_plus_retry_and_unlink(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from mastering.engine import MasteringControls, analyze, get_platform_target
     from mastering.io import ExportFormat
-    from mastering.qa import render_and_verify
+    from mastering.qa import QAFailureCode, QAReport, render_and_verify
+    import mastering.qa.gate as qa_gate_mod
 
     sr = 48000
     muddy = _make_muddy_mix(sr=sr, seconds=4.0)
-    plan = analyze(muddy, sr, get_builtin_profile("warm"))
+    custom_ref = extract_reference_profile(_make_bright_thin_mix(sr=sr, seconds=4.0), sr)
     target = get_platform_target("spotify")
-    out_path = tmp_path / "verified.wav"
 
-    report = render_and_verify(
-        audio=muddy,
-        sample_rate=sr,
-        plan=plan,
-        controls=MasteringControls(intensity=0.7),
-        platform_target=target,
-        dest=out_path,
-        export_format=ExportFormat.WAV_24,
+    for prof in (get_builtin_profile("bright"), custom_ref):
+        plan = analyze(muddy, sr, prof)
+        out_path = tmp_path / f"verified_{prof.id}.wav"
+        report = render_and_verify(
+            muddy, sr, plan, MasteringControls(intensity=0.7), target, out_path, ExportFormat.WAV_24
+        )
+        assert report.passed is True
+        assert out_path.exists()
+
+    # Force a retryable marginal overshoot on attempt 1, then let attempt 2 pass
+    real_qa = qa_gate_mod.run_qa_gate
+    call_count = {"n": 0}
+
+    def fake_qa_retry(*args, **kwargs):
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            return QAReport(
+                passed=False, file_bytes=100, sample_rate=sr, channels=2, samples=len(muddy),
+                measured_lufs=-14.0, measured_dbtp=-0.85, has_nan_inf=False,
+                warnings=(), failures=("true_peak overshoot",),
+                failure_codes=(QAFailureCode.TRUE_PEAK_OVERSHOOT,), attempts=1,
+            )
+        return real_qa(*args, **kwargs)
+
+    monkeypatch.setattr(qa_gate_mod, "run_qa_gate", fake_qa_retry)
+    plan_warm = analyze(muddy, sr, get_builtin_profile("warm"))
+    retry_path = tmp_path / "retry_pass.wav"
+    retry_report = render_and_verify(
+        muddy, sr, plan_warm, MasteringControls(intensity=0.7), target, retry_path, ExportFormat.WAV_24
     )
-    assert report.passed is True
-    assert out_path.exists()
+    assert retry_report.passed is True
+    assert retry_report.attempts == 2
+    assert retry_path.exists()
+
+    # Hard clipping failure must NOT retry and must delete/quarantine output file
+    def fake_qa_clip(*args, **kwargs):
+        return QAReport(
+            passed=False, file_bytes=100, sample_rate=sr, channels=2, samples=len(muddy),
+            measured_lufs=-10.0, measured_dbtp=0.5, has_nan_inf=False,
+            warnings=(), failures=("true_peak clipping detected",),
+            failure_codes=(QAFailureCode.TRUE_PEAK_CLIPPING,), attempts=1,
+        )
+
+    monkeypatch.setattr(qa_gate_mod, "run_qa_gate", fake_qa_clip)
+    clip_path = tmp_path / "clip_fail.wav"
+    clip_report = render_and_verify(
+        muddy, sr, plan_warm, MasteringControls(intensity=0.7), target, clip_path, ExportFormat.WAV_24
+    )
+    assert clip_report.passed is False
+    assert clip_report.attempts == 1
+    assert not clip_path.exists()
 
 

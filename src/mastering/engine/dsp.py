@@ -129,10 +129,9 @@ def apply_stereo_width(
 
     sos_hp = signal.butter(2, 110.0, btype="highpass", fs=sample_rate, output="sos")
     side_hi = signal.sosfilt(sos_hp, side)
-    side_lo = side - side_hi
 
     gain_lin = 10.0 ** (side_gain_delta_db / 20.0)
-    side_candidate = side_lo + side_hi * gain_lin
+    side_candidate = side_hi * gain_lin
 
     # Enforce stereo correlation r = (E_M - E_S) / (E_M + E_S) >= +0.2 => E_S <= (2/3) E_M
     energy_m = float(np.sum(mid ** 2))

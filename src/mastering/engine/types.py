@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -12,7 +12,7 @@ import numpy as np
 class EQBand:
     """Single biquad band in the 6-band parametric IIR EQ."""
 
-    kind: str  # "low_shelf" | "peak" | "high_shelf"
+    kind: Literal["low_shelf", "peak", "high_shelf"]
     freq_hz: float
     q: float
     gain_db: float
@@ -48,7 +48,7 @@ class MasteringPlan:
     comp_release_ms: float
     comp_knee_db: float
     side_gain_delta_db: float
-    input_lufs: float
+    input_lufs: float | None
     input_crest_db: float
     input_side_ratio_db: float
     input_correlation: float
@@ -82,7 +82,7 @@ class MasteringPlan:
             comp_release_ms=float(data["comp_release_ms"]),
             comp_knee_db=float(data["comp_knee_db"]),
             side_gain_delta_db=float(data["side_gain_delta_db"]),
-            input_lufs=float(data["input_lufs"]),
+            input_lufs=None if data["input_lufs"] is None else float(data["input_lufs"]),
             input_crest_db=float(data["input_crest_db"]),
             input_side_ratio_db=float(data["input_side_ratio_db"]),
             input_correlation=float(data["input_correlation"]),
