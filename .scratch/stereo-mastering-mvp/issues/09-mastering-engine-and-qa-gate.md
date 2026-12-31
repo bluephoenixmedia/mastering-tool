@@ -1,6 +1,6 @@
 # 09 — Two-phase Mastering Engine (analyze -> MasteringPlan -> render) & QA Gate
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -48,3 +48,7 @@ Implement the core two-phase mastering engine (`ADR-0001`), the 4 built-in **Ref
 08
 
 ## Trace
+
+`holon: probe slice=#09 result=pass cycles=3 first-pass=yes`
+`holon: vet slice=#09 result=rework round=1`
+`holon: vet slice=#09 result=accepted round=2`
