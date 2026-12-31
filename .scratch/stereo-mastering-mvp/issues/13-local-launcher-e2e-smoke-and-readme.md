@@ -1,6 +1,6 @@
 # 13 — One-command local launcher, end-to-end smoke test, and README
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -35,3 +35,7 @@ Tie the backend and built React SPA together into a frictionless local experienc
 12
 
 ## Trace
+
+`holon: probe slice=#13 result=pass cycles=1 first-pass=yes`
+`holon: vet slice=#13 result=rework round=1`
+`holon: vet slice=#13 result=accepted round=2`
