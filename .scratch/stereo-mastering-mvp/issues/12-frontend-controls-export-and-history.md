@@ -1,6 +1,6 @@
 # 12 — Mastering controls, debounced preview re-render, and full export UX
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -38,3 +38,7 @@ Complete the local mastering studio UI on top of Slice `11`:
 11
 
 ## Trace
+
+`holon: probe slice=#12 result=pass cycles=2 first-pass=yes`
+`holon: vet slice=#12 result=rework round=1`
+`holon: vet slice=#12 result=accepted round=2`
