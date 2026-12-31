@@ -1,5 +1,0 @@
-interface:
-  display_name: "Ask Holon"
-  short_description: "Route by holon scale and Commitment from live skill frontmatter"
-policy:
-  allow_implicit_invocation: false

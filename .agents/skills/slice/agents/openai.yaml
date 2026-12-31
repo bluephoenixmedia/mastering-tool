@@ -1,5 +1,0 @@
-interface:
-  display_name: "Slice"
-  short_description: "Cut a spec into vertical slices with declared areas and native blocking edges"
-policy:
-  allow_implicit_invocation: false

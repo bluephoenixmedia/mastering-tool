@@ -1,5 +1,0 @@
-interface:
-  display_name: "Cartographer"
-  short_description: "Chart and resolve an asynchronous pod map of decision tickets"
-policy:
-  allow_implicit_invocation: false

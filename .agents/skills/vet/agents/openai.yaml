@@ -1,5 +1,0 @@
-interface:
-  display_name: "Vet"
-  short_description: "Two-axis slice review (Standards and Spec) with vet and recurrence markers"
-policy:
-  allow_implicit_invocation: true

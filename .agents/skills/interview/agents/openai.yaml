@@ -1,5 +1,0 @@
-interface:
-  display_name: "Interview"
-  short_description: "Run a structured interview against the lexicon and ADRs"
-policy:
-  allow_implicit_invocation: false

@@ -11,14 +11,19 @@ venv/
 node_modules/
 frontend/dist/
 .vite/
+*.tsbuildinfo
 
 # Local runtime audio & SQLite data
 data/
 *.db
 *.sqlite3
 
-# Prototype audio renders (keep scripts & markdown)
-.scratch/**/prototype/out/
+# Local agent skills & scratch planning artifacts
+.agents/
+.scratch/
+skills-lock.json
+
+# Audio renders
 *.wav
 *.flac
 *.mp3

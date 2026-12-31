@@ -1,5 +1,0 @@
-interface:
-  display_name: "Diagnose"
-  short_description: "Disciplined bug diagnosis loop with Holon-Slice origin tracing and trace markers"
-policy:
-  allow_implicit_invocation: true

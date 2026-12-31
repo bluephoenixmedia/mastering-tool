@@ -1,5 +1,0 @@
-interface:
-  display_name: "Setup Holon Skills"
-  short_description: "Configure tracker, pod/branches, governance, Mycelium, and lexicon layout"
-policy:
-  allow_implicit_invocation: false
