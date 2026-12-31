@@ -48,6 +48,7 @@ class MasteringPlan:
     comp_release_ms: float
     comp_knee_db: float
     side_gain_delta_db: float
+    warmth_drive: float
     input_lufs: float | None
     input_crest_db: float
     input_side_ratio_db: float
@@ -64,6 +65,7 @@ class MasteringPlan:
             "comp_release_ms": self.comp_release_ms,
             "comp_knee_db": self.comp_knee_db,
             "side_gain_delta_db": self.side_gain_delta_db,
+            "warmth_drive": self.warmth_drive,
             "input_lufs": self.input_lufs,
             "input_crest_db": self.input_crest_db,
             "input_side_ratio_db": self.input_side_ratio_db,
@@ -82,6 +84,7 @@ class MasteringPlan:
             comp_release_ms=float(data["comp_release_ms"]),
             comp_knee_db=float(data["comp_knee_db"]),
             side_gain_delta_db=float(data["side_gain_delta_db"]),
+            warmth_drive=float(data.get("warmth_drive", 0.0)),
             input_lufs=None if data["input_lufs"] is None else float(data["input_lufs"]),
             input_crest_db=float(data["input_crest_db"]),
             input_side_ratio_db=float(data["input_side_ratio_db"]),

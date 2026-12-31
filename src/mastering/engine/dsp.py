@@ -148,6 +148,23 @@ def apply_stereo_width(
     return np.column_stack([left, right])
 
 
+def apply_analog_warmth(audio: np.ndarray, drive: float) -> np.ndarray:
+    """Subtle asymmetric soft-saturation adding musical even/odd harmonic body."""
+    if drive <= 1e-4:
+        return audio
+    # Normalize around RMS so saturation behaves consistently across quiet/loud inputs
+    rms = float(np.sqrt(np.mean(audio ** 2)))
+    if rms < 1e-6:
+        return audio
+    scale = 0.25 / rms
+    x = audio * scale
+    k = 1.0 + 2.5 * drive
+    # Slight DC-blocked asymmetry generates subtle warm 2nd harmonic
+    sat = (np.tanh(k * (x + 0.08 * drive)) - math.tanh(k * 0.08 * drive)) / math.tanh(k)
+    blended = (1.0 - 0.35 * drive) * x + (0.35 * drive) * sat
+    return blended / scale
+
+
 def apply_true_peak_limiter(
     audio: np.ndarray,
     sample_rate: int,

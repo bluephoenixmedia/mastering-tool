@@ -328,3 +328,43 @@ def test_render_and_verify_across_bright_and_custom_ref_plus_retry_and_unlink(
     assert not clip_path.exists()
 
 
+def test_rta_pink_flat_and_four_profiles_produce_distinct_musical_curves() -> None:
+    from mastering.engine import analyze
+    from mastering.profiles import measure_spectral_envelope_db
+
+    sr = 48000
+    rng = np.random.default_rng(123)
+    n = sr * 6
+    # Generate pink-like stereo noise (1/f power spectrum) via FFT shaping
+    white_l = rng.standard_normal(n)
+    white_r = rng.standard_normal(n)
+    freqs = np.fft.rfftfreq(n, 1.0 / sr)
+    pink_filter = 1.0 / np.sqrt(np.maximum(freqs, 20.0))
+    pink_l = np.fft.irfft(np.fft.rfft(white_l) * pink_filter, n=n)
+    pink_r = np.fft.irfft(np.fft.rfft(white_r) * pink_filter, n=n)
+    pink = np.column_stack([pink_l, pink_r])
+    pink = pink / np.max(np.abs(pink)) * 0.3
+
+    # 1. Integrated 1/3-octave RTA should measure pink noise nearly flat across 100 Hz - 10 kHz
+    env = measure_spectral_envelope_db(pink, sr)
+    mid_slice = env[5:26]  # 100 Hz to 10 kHz
+    assert float(np.max(mid_slice) - np.min(mid_slice)) < 3.5
+
+    # 2. All 4 profiles must produce genuinely distinct, musically directional EQ curves
+    plans = {pid: analyze(pink, sr, get_builtin_profile(pid)) for pid in ("balanced", "warm", "punchy", "bright")}
+    eq_map = {pid: {b.freq_hz: b.gain_db for b in p.eq_bands} for pid, p in plans.items()}
+
+    # Warm must be warmer at 250 Hz and smoother at 12 kHz than Bright
+    assert eq_map["warm"][250.0] > eq_map["bright"][250.0] + 1.0
+    assert eq_map["bright"][12000.0] > eq_map["warm"][12000.0] + 2.0
+    # Punchy must have stronger sub/kick weight at 90 Hz and cleaner 250 Hz than Warm
+    assert eq_map["punchy"][90.0] > eq_map["bright"][90.0] + 1.5
+    assert eq_map["punchy"][250.0] < eq_map["warm"][250.0] - 1.5
+    # Balanced must stay gentle on a pink-balanced track (never pegged at +-6 dB rails)
+    assert max(abs(g) for g in eq_map["balanced"].values()) < 3.5
+    # Warm carries subtle analog warmth drive; Balanced/Bright do not
+    assert plans["warm"].warmth_drive > 0.0
+    assert plans["balanced"].warmth_drive == 0.0
+
+
+
