@@ -4,9 +4,15 @@ Local, zero-infrastructure stereo automated audio mastering web app and async RE
 
 ## Features
 
-- **Stereo-first deterministic reference matching:** Two-phase `analyze() -> MasteringPlan -> render()` seam (6-band parametric IIR EQ fitting, stereo-linked Giannoulis bus compressor, opt-in M/S stereo enhancement with 110 Hz Side HPF and `r >= +0.2` mono-correlation guardrail, and a pipeline-owned 4× oversampled BS.1770-4 true-peak lookahead limiter).
-- **4 curated Reference Profiles + Custom Reference:** `Balanced` (default), `Warm`, `Punchy`, `Bright`, or upload any stereo reference track.
-- **Sample-aligned A/B Preview:** Auto-selected 30-second high-dynamic-range **Preview Segment** (repositionable on the waveform) with dual-buffer Web Audio API `GainNode` crossfade (~15 ms) and **A/B Loudness Match** ON by default.
+- **Stereo-first deterministic reference matching:** Two-phase `analyze() -> MasteringPlan -> render()` seam using integrated 1/3-octave RTA spectral matching, 6-band parametric IIR EQ fitting, stereo-linked Giannoulis bus compression, subtle analog tape/tube warmth, opt-in M/S stereo enhancement (110 Hz Side HPF + `r >= +0.2` mono-correlation guardrail), and a pipeline-owned 4× oversampled BS.1770-4 true-peak lookahead limiter.
+- **8 curated Reference Profiles + Custom Reference:**
+  - `Balanced` (default), `Warm`, `Punchy`, `Bright`, `Club / Bass`, `Vocal Focus`, `Vintage Tape`, and `Acoustic / Dynamic` — or upload any stereo custom reference track.
+- **Sample-aligned A/B Preview & True Bypass Controls:**
+  - Auto-selected 30-second high-dynamic-range **Preview Segment** (click or drag on the waveform to reposition).
+  - Dual-buffer Web Audio API `GainNode` A/B switching (~15 ms click-free crossfade) with **A/B Loudness Match** ON by default.
+  - **Overall Bypass All (Exact Original)** toggle for instant unity-gain (`0.0 dB`) untouched comparison, plus independent ON/OFF toggles for **Reference Profile** and **Processing & Platform Target**.
+  - **Live Preview Render Progress Bar** with rapid-click request cancellation and a live `Now audible` status indicator.
+- **Spectral Analysis & Mastering Visualizer:** Live 28-band 1/3-octave SVG chart overlaying Input Track RTA, Reference Profile Target Spectrum, and Applied 6-Band EQ Curve (`±6 dB`), plus 6-band `±dB` badges and loudness, compression, analog warmth, and stereo/phase telemetry.
 - **Platform Targets & Mandatory QA Gate:** `Spotify / SoundCloud / YouTube` (−14 LUFS / −1 dBTP), `Apple Music` (−16 LUFS / −1 dBTP), `Club / Loud` (−11 LUFS / −2 dBTP), and Custom (−20 to −8 LUFS with automatic −2 dBTP ceiling guard above −14 LUFS). Every export is re-read from disk to verify container integrity, duration parity, LUFS accuracy (±0.5 LU), and true-peak compliance before delivery.
 - **Patent-free exports:** `24-bit WAV` (default), `16-bit WAV`, `24-bit FLAC`, and `OGG/OPUS`.
 
