@@ -174,3 +174,95 @@ def test_stereo_image_enhancement_guardrail_and_opt_in_off() -> None:
     )
     assert res_off.audio.shape == wide.shape
 
+
+def test_qa_gate_passes_valid_rendered_wav_and_catches_corrupt_or_out_of_spec(tmp_path) -> None:
+    import soundfile as sf
+    from mastering.engine import MasteringControls, analyze, get_platform_target, render
+    from mastering.io import ExportFormat, encode_audio
+    from mastering.qa import run_qa_gate
+
+    sr = 48000
+    muddy = _make_muddy_mix(sr=sr, seconds=5.0)
+    plan = analyze(muddy, sr, get_builtin_profile("punchy"))
+    target = get_platform_target("spotify")
+    rendered = render(muddy, sr, plan, MasteringControls(intensity=0.7), target)
+
+    good_path = tmp_path / "good.wav"
+    encode_audio(rendered.audio, sr, good_path, ExportFormat.WAV_24)
+    report = run_qa_gate(
+        good_path,
+        expected_samples=len(muddy),
+        expected_sample_rate=sr,
+        export_format=ExportFormat.WAV_24,
+        platform_target=target,
+    )
+    assert report.passed is True
+    assert report.failures == ()
+    assert abs(report.measured_lufs - target.target_lufs) <= 0.5
+    assert report.measured_dbtp <= target.target_dbtp + 0.05
+
+    # 1. Empty / corrupt file
+    empty_path = tmp_path / "empty.wav"
+    empty_path.write_bytes(b"")
+    bad_empty = run_qa_gate(empty_path, len(muddy), sr, ExportFormat.WAV_24, target)
+    assert bad_empty.passed is False
+    assert any("empty" in f or "missing" in f for f in bad_empty.failures)
+
+    # 2. Wrong duration (truncated)
+    short_path = tmp_path / "short.wav"
+    sf.write(short_path, rendered.audio[: sr * 2], sr, subtype="PCM_24")
+    bad_dur = run_qa_gate(short_path, len(muddy), sr, ExportFormat.WAV_24, target)
+    assert bad_dur.passed is False
+    assert any("duration" in f or "sample" in f for f in bad_dur.failures)
+
+    # 3. Clipped / out-of-spec peak & loudness
+    hot_path = tmp_path / "clipped.wav"
+    clipped = np.clip(rendered.audio * 6.0, -1.0, 1.0)
+    sf.write(hot_path, clipped, sr, subtype="PCM_24")
+    bad_hot = run_qa_gate(hot_path, len(muddy), sr, ExportFormat.WAV_24, target)
+    assert bad_hot.passed is False
+    assert any("true_peak" in f or "lufs" in f for f in bad_hot.failures)
+
+
+def test_qa_gate_warns_instead_of_failing_on_near_silent_input(tmp_path) -> None:
+    from mastering.engine import MasteringControls, analyze, get_platform_target, render
+    from mastering.io import ExportFormat, encode_audio
+    from mastering.qa import run_qa_gate
+
+    sr = 48000
+    near_silent = np.full((sr * 3, 2), 1e-6, dtype=np.float64)
+    plan = analyze(near_silent, sr, get_builtin_profile("balanced"))
+    target = get_platform_target("spotify")
+    rendered = render(near_silent, sr, plan, MasteringControls(intensity=0.7), target)
+
+    out_path = tmp_path / "silent.wav"
+    encode_audio(rendered.audio, sr, out_path, ExportFormat.WAV_24)
+    report = run_qa_gate(out_path, len(near_silent), sr, ExportFormat.WAV_24, target)
+    assert report.passed is True
+    assert any("silent" in w for w in report.warnings)
+
+
+def test_render_and_verify_retries_once_on_marginal_overshoot(tmp_path) -> None:
+    from mastering.engine import MasteringControls, analyze, get_platform_target
+    from mastering.io import ExportFormat
+    from mastering.qa import render_and_verify
+
+    sr = 48000
+    muddy = _make_muddy_mix(sr=sr, seconds=4.0)
+    plan = analyze(muddy, sr, get_builtin_profile("warm"))
+    target = get_platform_target("spotify")
+    out_path = tmp_path / "verified.wav"
+
+    report = render_and_verify(
+        audio=muddy,
+        sample_rate=sr,
+        plan=plan,
+        controls=MasteringControls(intensity=0.7),
+        platform_target=target,
+        dest=out_path,
+        export_format=ExportFormat.WAV_24,
+    )
+    assert report.passed is True
+    assert out_path.exists()
+
+
