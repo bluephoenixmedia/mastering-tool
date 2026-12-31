@@ -13,6 +13,7 @@ export const App: React.FC = () => {
   const playerRef = useRef<ABAudioPlayer | null>(null);
   const [job, setJob] = useState<MasteringJob | null>(null);
   const [busy, setBusy] = useState(false);
+  const [draggingFile, setDraggingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -129,7 +130,21 @@ export const App: React.FC = () => {
       </header>
 
       <section className="upload-panel">
-        <label className="dropzone">
+        <label
+          className={`dropzone ${draggingFile ? "dragging" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!busy) setDraggingFile(true);
+          }}
+          onDragLeave={() => setDraggingFile(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDraggingFile(false);
+            if (busy) return;
+            const dropped = e.dataTransfer.files?.[0];
+            if (dropped) void handleUpload(dropped);
+          }}
+        >
           <input
             type="file"
             accept=".wav,.flac,.aiff,.aif,.ogg,.opus,.mp3,.m4a,.aac"
@@ -143,7 +158,7 @@ export const App: React.FC = () => {
             {busy
               ? "Analyzing & rendering 30s Preview Segment…"
               : job
-                ? `Loaded: ${job.filename} (${job.sample_rate} Hz) — click to replace`
+                ? `Loaded: ${job.filename} (${job.sample_rate} Hz) — drop or click to replace`
                 : "Drop or select a stereo audio track (WAV, FLAC, AIFF, OGG, MP3)"}
           </span>
         </label>
