@@ -27,7 +27,7 @@ def export_filename_for(export_format: ExportFormat) -> str:
     return f"export_{export_format.value}{_FORMAT_EXTENSIONS[export_format]}"
 
 
-def _run_export_task(
+def _process_export_job(
     data_dir_str: str,
     job_id: str,
     export_format_value: str,
@@ -36,13 +36,19 @@ def _run_export_task(
     store = JobStore(Path(data_dir_str))
     job = store.get_job(job_id)
     if job is None:
-        return {"error": f"Job {job_id} not found"}
+        return {"error": f"Mastering Job {job_id} not found"}
 
-    store.update_job(job_id, status=JobStatus.PROCESSING, export_format=export_format_value, clear_error=True)
+    store.update_job(
+        job_id,
+        status=JobStatus.PROCESSING,
+        export_format=export_format_value,
+        clear_error=True,
+    )
 
     try:
-        jdir = store.job_dir(job_id)
-        input_path = next(jdir.glob("input.*"))
+        input_path = store.find_input(job_id)
+        if input_path is None:
+            raise FileNotFoundError(f"Input audio missing for Mastering Job {job_id}")
         decoded = decode_audio(input_path)
         plan = MasteringPlan.from_dict(store.load_plan(job_id))
 
@@ -52,10 +58,10 @@ def _run_export_task(
         )
         target = PlatformTarget.custom(
             target_lufs=float(job.controls.get("target_lufs", -14.0)),
-            target_dbtp=float(job.controls.get("target_dbtp", -1.0)),
+            target_dbtp=job.controls.get("target_dbtp"),
         )
         fmt = ExportFormat(export_format_value)
-        dest = jdir / export_filename_for(fmt)
+        dest = store.artifact_path(job_id, export_filename_for(fmt))
 
         report = render_and_verify(
             audio=decoded.audio,
@@ -66,11 +72,13 @@ def _run_export_task(
             dest=dest,
             export_format=fmt,
         )
+        report_dict = report.to_dict()
+        store.save_qa_report(job_id, report_dict)
         if report.passed:
             store.update_job(
                 job_id,
                 status=JobStatus.COMPLETED,
-                qa_report=report.to_dict(),
+                qa_report=report_dict,
                 export_format=fmt.value,
                 clear_error=True,
             )
@@ -78,11 +86,11 @@ def _run_export_task(
             store.update_job(
                 job_id,
                 status=JobStatus.FAILED,
-                qa_report=report.to_dict(),
+                qa_report=report_dict,
                 export_format=fmt.value,
                 error_message="; ".join(report.failures) or "QA Gate failed",
             )
-        return report.to_dict()
+        return report_dict
     except Exception as exc:  # noqa: BLE001
         store.update_job(
             job_id,
@@ -102,7 +110,7 @@ class ExportWorkerPool:
 
     def submit_export(self, job_id: str, export_format: ExportFormat) -> Future[dict[str, Any]]:
         fut = self._executor.submit(
-            _run_export_task,
+            _process_export_job,
             str(self.data_dir),
             job_id,
             export_format.value,

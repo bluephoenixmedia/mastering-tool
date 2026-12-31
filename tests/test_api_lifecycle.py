@@ -138,6 +138,7 @@ def test_full_api_lifecycle_upload_preview_export_qa_and_delete(tmp_path: Path, 
         assert polled is not None
         assert polled["status"] == "completed", f"Export failed: {polled}"
         assert polled["qa_report"]["passed"] is True
+        assert (tmp_path / "api_data" / "jobs" / job_id / "qa_report.json").exists()
         assert polled["export_url"].endswith("/audio/export")
 
         # 6. Download verified 24-bit WAV

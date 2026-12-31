@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-import shutil
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -87,19 +87,19 @@ def _serialize_job(
     return payload
 
 
-def _find_input_file(job_dir: Path) -> Path:
-    matches = list(job_dir.glob("input.*"))
-    if not matches:
+def _require_input_file(store: JobStore, job_id: str) -> Path:
+    path = store.find_input(job_id)
+    if path is None:
         raise HTTPException(status_code=404, detail="Input audio file not found for job")
-    return matches[0]
+    return path
 
 
-def _load_profile(job_dir: Path, profile_id: str) -> ReferenceProfile:
+def _load_profile(store: JobStore, job_id: str, profile_id: str) -> ReferenceProfile:
     if profile_id == "custom":
-        ref_matches = list(job_dir.glob("reference.*"))
-        if not ref_matches:
+        ref_path = store.find_reference(job_id)
+        if ref_path is None:
             raise HTTPException(status_code=400, detail="No custom reference uploaded for this job")
-        decoded_ref = decode_audio(ref_matches[0])
+        decoded_ref = decode_audio(ref_path)
         return extract_reference_profile(decoded_ref.audio, decoded_ref.sample_rate)
     try:
         return get_builtin_profile(profile_id)
@@ -132,18 +132,14 @@ def build_router() -> APIRouter:
         raw_name = Path(file.filename or "upload.wav").name
         suffix = Path(raw_name).suffix.lower() or ".wav"
         job_id = uuid.uuid4().hex[:12]
-        jdir = store.job_dir(job_id)
-        jdir.mkdir(parents=True, exist_ok=True)
-        input_path = jdir / f"input{suffix}"
 
         try:
-            input_path.write_bytes(await file.read())
+            input_path = store.save_input_bytes(job_id, suffix, await file.read())
             decoded = decode_audio(input_path)
 
             if reference is not None:
                 ref_suffix = Path(reference.filename or "ref.wav").suffix.lower() or ".wav"
-                ref_path = jdir / f"reference{ref_suffix}"
-                ref_path.write_bytes(await reference.read())
+                ref_path = store.save_reference_bytes(job_id, ref_suffix, await reference.read())
                 decoded_ref = decode_audio(ref_path)
                 profile = extract_reference_profile(decoded_ref.audio, decoded_ref.sample_rate)
                 profile_id = "custom"
@@ -151,7 +147,7 @@ def build_router() -> APIRouter:
                 profile = get_builtin_profile("balanced")
                 profile_id = "balanced"
         except AudioValidationError as exc:
-            shutil.rmtree(jdir, ignore_errors=True)
+            store.remove_job_dir(job_id)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         default_target = get_platform_target("spotify")
@@ -176,7 +172,12 @@ def build_router() -> APIRouter:
         )
         store.save_plan(job.id, plan.to_dict())
 
-        encode_audio(segment.audio, decoded.sample_rate, jdir / "preview_original.wav", ExportFormat.WAV_24)
+        encode_audio(
+            segment.audio,
+            decoded.sample_rate,
+            store.artifact_path(job.id, "preview_original.wav"),
+            ExportFormat.WAV_24,
+        )
         rendered = render(
             segment.audio,
             decoded.sample_rate,
@@ -184,7 +185,12 @@ def build_router() -> APIRouter:
             MasteringControls(intensity=0.7, stereo_enhance=False),
             default_target,
         )
-        encode_audio(rendered.audio, decoded.sample_rate, jdir / "preview_mastered.wav", ExportFormat.WAV_24)
+        encode_audio(
+            rendered.audio,
+            decoded.sample_rate,
+            store.artifact_path(job.id, "preview_mastered.wav"),
+            ExportFormat.WAV_24,
+        )
 
         orig_lufs = _safe_lufs(segment.audio, decoded.sample_rate)
         mast_lufs = round(rendered.output_lufs, 2) if math.isfinite(rendered.output_lufs) else None
@@ -206,22 +212,21 @@ def build_router() -> APIRouter:
         if job is None:
             raise HTTPException(status_code=404, detail="Mastering Job not found")
 
-        jdir = store.job_dir(job_id)
-        for old_ref in jdir.glob("reference.*"):
-            old_ref.unlink()
-
         ref_suffix = Path(reference.filename or "ref.wav").suffix.lower() or ".wav"
-        ref_path = jdir / f"reference{ref_suffix}"
+        ref_bytes = await reference.read()
+
+        # Validate replacement in a temp file before overwriting any existing reference
         try:
-            ref_path.write_bytes(await reference.read())
-            decoded_ref = decode_audio(ref_path)
-            profile = extract_reference_profile(decoded_ref.audio, decoded_ref.sample_rate)
+            with tempfile.TemporaryDirectory(prefix="mastering_ref_") as tmp_dir:
+                tmp_ref = Path(tmp_dir) / f"reference{ref_suffix}"
+                tmp_ref.write_bytes(ref_bytes)
+                decoded_ref = decode_audio(tmp_ref)
+                profile = extract_reference_profile(decoded_ref.audio, decoded_ref.sample_rate)
         except AudioValidationError as exc:
-            if ref_path.exists():
-                ref_path.unlink()
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        decoded = decode_audio(_find_input_file(jdir))
+        store.save_reference_bytes(job_id, ref_suffix, ref_bytes)
+        decoded = decode_audio(_require_input_file(store, job_id))
         plan = analyze(decoded.audio, decoded.sample_rate, profile)
         store.save_plan(job_id, plan.to_dict())
 
@@ -237,7 +242,12 @@ def build_router() -> APIRouter:
             target_dbtp=job.controls.get("target_dbtp"),
         )
         rendered = render(segment.audio, decoded.sample_rate, plan, controls, target)
-        encode_audio(rendered.audio, decoded.sample_rate, jdir / "preview_mastered.wav", ExportFormat.WAV_24)
+        encode_audio(
+            rendered.audio,
+            decoded.sample_rate,
+            store.artifact_path(job_id, "preview_mastered.wav"),
+            ExportFormat.WAV_24,
+        )
 
         updated = store.update_job(job_id, profile_id="custom")
         orig_lufs = _safe_lufs(segment.audio, decoded.sample_rate)
@@ -255,11 +265,10 @@ def build_router() -> APIRouter:
         if job is None:
             raise HTTPException(status_code=404, detail="Mastering Job not found")
 
-        jdir = store.job_dir(job_id)
-        decoded = decode_audio(_find_input_file(jdir))
+        decoded = decode_audio(_require_input_file(store, job_id))
 
         if body.profile_id != job.profile_id:
-            profile = _load_profile(jdir, body.profile_id)
+            profile = _load_profile(store, job_id, body.profile_id)
             plan = analyze(decoded.audio, decoded.sample_rate, profile)
             store.save_plan(job_id, plan.to_dict())
         else:
@@ -271,7 +280,10 @@ def build_router() -> APIRouter:
         )
         if body.start_sec is not None:
             encode_audio(
-                segment.audio, decoded.sample_rate, jdir / "preview_original.wav", ExportFormat.WAV_24
+                segment.audio,
+                decoded.sample_rate,
+                store.artifact_path(job_id, "preview_original.wav"),
+                ExportFormat.WAV_24,
             )
 
         target = PlatformTarget.custom(
@@ -283,7 +295,12 @@ def build_router() -> APIRouter:
             stereo_enhance=body.stereo_enhance,
         )
         rendered = render(segment.audio, decoded.sample_rate, plan, controls, target)
-        encode_audio(rendered.audio, decoded.sample_rate, jdir / "preview_mastered.wav", ExportFormat.WAV_24)
+        encode_audio(
+            rendered.audio,
+            decoded.sample_rate,
+            store.artifact_path(job_id, "preview_mastered.wav"),
+            ExportFormat.WAV_24,
+        )
 
         updated = store.update_job(
             job_id,
@@ -317,6 +334,7 @@ def build_router() -> APIRouter:
             status=JobStatus.QUEUED,
             export_format=body.export_format.value,
             clear_error=True,
+            clear_qa_report=True,
         )
         pool.submit_export(job_id, body.export_format)
         return _serialize_job(updated)
@@ -336,18 +354,17 @@ def build_router() -> APIRouter:
         if job is None:
             raise HTTPException(status_code=404, detail="Mastering Job not found")
 
-        jdir = store.job_dir(job_id)
         if artifact == "preview_original":
-            path = jdir / "preview_original.wav"
+            path = store.artifact_path(job_id, "preview_original.wav")
             media_type = "audio/wav"
         elif artifact == "preview_mastered":
-            path = jdir / "preview_mastered.wav"
+            path = store.artifact_path(job_id, "preview_mastered.wav")
             media_type = "audio/wav"
         elif artifact == "export":
             if job.status != JobStatus.COMPLETED or not job.export_format:
                 raise HTTPException(status_code=409, detail="Verified export is not ready")
             fmt = ExportFormat(job.export_format)
-            path = jdir / export_filename_for(fmt)
+            path = store.artifact_path(job_id, export_filename_for(fmt))
             media_type = {
                 ExportFormat.WAV_24: "audio/wav",
                 ExportFormat.WAV_16: "audio/wav",

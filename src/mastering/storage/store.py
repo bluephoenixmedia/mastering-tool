@@ -187,6 +187,7 @@ class JobStore:
         export_format: str | None = None,
         error_message: str | None = None,
         clear_error: bool = False,
+        clear_qa_report: bool = False,
     ) -> JobRecord:
         existing = self.get_job(job_id)
         if existing is None:
@@ -196,7 +197,7 @@ class JobStore:
         new_start = preview_start_sec if preview_start_sec is not None else existing.preview_start_sec
         new_prof = profile_id if profile_id is not None else existing.profile_id
         new_ctrl = controls if controls is not None else existing.controls
-        new_qa = qa_report if qa_report is not None else existing.qa_report
+        new_qa = None if clear_qa_report else (qa_report if qa_report is not None else existing.qa_report)
         new_fmt = export_format if export_format is not None else existing.export_format
         new_err = None if clear_error else (error_message if error_message is not None else existing.error_message)
         now = _utc_now()
@@ -243,3 +244,40 @@ class JobStore:
     def load_plan(self, job_id: str) -> dict[str, Any]:
         path = self.job_dir(job_id) / "plan.json"
         return json.loads(path.read_text(encoding="utf-8"))
+
+    def save_qa_report(self, job_id: str, report_dict: dict[str, Any]) -> Path:
+        path = self.job_dir(job_id) / "qa_report.json"
+        path.write_text(json.dumps(report_dict, indent=2, allow_nan=False), encoding="utf-8")
+        return path
+
+    def save_input_bytes(self, job_id: str, suffix: str, data: bytes) -> Path:
+        jdir = self.job_dir(job_id)
+        jdir.mkdir(parents=True, exist_ok=True)
+        path = jdir / f"input{suffix}"
+        path.write_bytes(data)
+        return path
+
+    def find_input(self, job_id: str) -> Path | None:
+        matches = list(self.job_dir(job_id).glob("input.*"))
+        return matches[0] if matches else None
+
+    def save_reference_bytes(self, job_id: str, suffix: str, data: bytes) -> Path:
+        jdir = self.job_dir(job_id)
+        jdir.mkdir(parents=True, exist_ok=True)
+        for old_ref in jdir.glob("reference.*"):
+            old_ref.unlink()
+        path = jdir / f"reference{suffix}"
+        path.write_bytes(data)
+        return path
+
+    def find_reference(self, job_id: str) -> Path | None:
+        matches = list(self.job_dir(job_id).glob("reference.*"))
+        return matches[0] if matches else None
+
+    def artifact_path(self, job_id: str, filename: str) -> Path:
+        return self.job_dir(job_id) / filename
+
+    def remove_job_dir(self, job_id: str) -> None:
+        jdir = self.job_dir(job_id)
+        if jdir.exists():
+            shutil.rmtree(jdir, ignore_errors=True)

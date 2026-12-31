@@ -13,6 +13,8 @@ from mastering.api.routes import build_router
 from mastering.storage import JobStore
 from mastering.worker import ExportWorkerPool
 
+_DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
 
 def create_app(
     data_dir: Path | str = Path("data"),
@@ -36,9 +38,8 @@ def create_app(
     app.state.store = store
     app.include_router(build_router())
 
-    if static_dir is not None:
-        dist_path = Path(static_dir)
-        if dist_path.is_dir():
-            app.mount("/", StaticFiles(directory=dist_path, html=True), name="spa")
+    dist_path = Path(static_dir) if static_dir is not None else _DEFAULT_FRONTEND_DIST
+    if dist_path.is_dir():
+        app.mount("/", StaticFiles(directory=dist_path, html=True), name="spa")
 
     return app
