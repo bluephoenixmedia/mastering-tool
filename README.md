@@ -72,3 +72,9 @@ npm test
 
 - Domain vocabulary: [LEXICON.md](./LEXICON.md)
 - Architecture Decision Records: [ADR-0001](./docs/adr/0001-mastering-engine-seam-and-dsp-core.md), [ADR-0002](./docs/adr/0002-local-web-app-and-async-job-architecture.md)
+
+## License
+
+Released under the [MIT License](./LICENSE).
+
+Core audio runtime dependencies (`soundfile`/`libsndfile` and `soxr`) are dynamically linked LGPL-2.1+ libraries; all other core dependencies are MIT or BSD-3-Clause. Optional `M4A`/`AAC` input decoding delegates to a user-installed external LGPL `ffmpeg` binary if present on `PATH`.
