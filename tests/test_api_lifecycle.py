@@ -87,6 +87,11 @@ def test_full_api_lifecycle_upload_preview_export_qa_and_delete(tmp_path: Path, 
         job = created.json()
         job_id = job["id"]
         assert job["status"] == "ready"
+        assert len(job["analysis"]["freqs_hz"]) == 28
+        assert len(job["analysis"]["input_spectrum_db"]) == 28
+        assert len(job["analysis"]["reference_spectrum_db"]) == 28
+        assert len(job["analysis"]["eq_curve_db"]) == 28
+        assert len(job["analysis"]["eq_bands"]) == 6
         assert job["preview"]["original_url"].endswith("/audio/preview_original")
         assert job["preview"]["mastered_url"].endswith("/audio/preview_mastered")
 

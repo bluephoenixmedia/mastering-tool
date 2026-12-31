@@ -45,6 +45,32 @@ export interface QAReportInfo {
   attempts: number;
 }
 
+export interface EQBandApplied {
+  freq_hz: number;
+  kind: string;
+  applied_gain_db: number;
+}
+
+export interface AnalysisMetrics {
+  input_lufs: number | null;
+  output_lufs: number | null;
+  lufs_delta: number | null;
+  input_crest_db: number;
+  comp_ratio: number;
+  warmth_drive: number;
+  input_correlation: number;
+  side_gain_delta_db: number;
+}
+
+export interface AnalysisPayload {
+  freqs_hz: number[];
+  input_spectrum_db: number[];
+  reference_spectrum_db: number[];
+  eq_curve_db: number[];
+  eq_bands: EQBandApplied[];
+  metrics: AnalysisMetrics;
+}
+
 export interface MasteringJob {
   id: string;
   status: "ready" | "queued" | "processing" | "completed" | "failed";
@@ -62,6 +88,7 @@ export interface MasteringJob {
   preview: PreviewInfo;
   export_url: string | null;
   waveform?: number[];
+  analysis?: AnalysisPayload;
 }
 
 export interface PreviewUpdatePayload {
@@ -109,13 +136,15 @@ export async function uploadMasteringJob(file: File, reference?: File | null): P
 
 export async function updatePreview(
   jobId: string,
-  payload: PreviewUpdatePayload
+  payload: PreviewUpdatePayload,
+  signal?: AbortSignal
 ): Promise<MasteringJob> {
   return handleJson(
     await fetch(`/api/jobs/${jobId}/preview`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      signal,
     })
   );
 }
@@ -159,10 +188,11 @@ export async function deleteJob(jobId: string): Promise<void> {
 
 export async function fetchDecodedAudioBuffer(
   url: string,
-  ctx: AudioContext
+  ctx: AudioContext,
+  signal?: AbortSignal
 ): Promise<AudioBuffer> {
   const bust = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
-  const res = await fetch(bust);
+  const res = await fetch(bust, { signal });
   if (!res.ok) {
     throw new Error(`Failed to fetch audio buffer (${res.status})`);
   }

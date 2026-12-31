@@ -14,7 +14,9 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from mastering.engine.dsp import eq_chain_response_db
 from mastering.engine import (
+    EQBand,
     MasteringControls,
     MasteringPlan,
     PlatformTarget,
@@ -26,6 +28,7 @@ from mastering.engine import (
 from mastering.io import AudioValidationError, ExportFormat, decode_audio, encode_audio
 from mastering.preview import select_preview_segment
 from mastering.profiles import (
+    THIRD_OCTAVE_FREQS,
     ReferenceProfile,
     extract_reference_profile,
     get_builtin_profile,
@@ -63,12 +66,68 @@ def _waveform_peaks(audio: np.ndarray, num_bins: int = 200) -> list[float]:
     return [round(float(np.max(b)), 4) for b in bins]
 
 
+def _build_analysis_payload(
+    plan: MasteringPlan,
+    controls: MasteringControls,
+    sample_rate: int,
+    original_lufs: float | None,
+    mastered_lufs: float | None,
+) -> dict[str, Any]:
+    alpha = float(np.clip(controls.intensity, 0.0, 1.0))
+    freqs_arr = np.array(THIRD_OCTAVE_FREQS, dtype=np.float64)
+    if controls.profile_enabled and alpha > 0.0:
+        applied_bands = [
+            EQBand(b.kind, b.freq_hz, b.q, alpha * b.gain_db) for b in plan.eq_bands
+        ]
+        eq_curve = eq_chain_response_db(applied_bands, freqs_arr, sample_rate)
+        eff_comp_ratio = round(1.0 + alpha * (plan.comp_ratio - 1.0), 2)
+        eff_warmth = round(alpha * plan.warmth_drive, 3)
+    else:
+        applied_bands = [EQBand(b.kind, b.freq_hz, b.q, 0.0) for b in plan.eq_bands]
+        eq_curve = np.zeros_like(freqs_arr)
+        eff_comp_ratio = 1.0
+        eff_warmth = 0.0
+
+    eff_side_delta = (
+        round(alpha * plan.side_gain_delta_db, 2)
+        if (controls.target_enabled and controls.stereo_enhance and alpha > 0.0)
+        else 0.0
+    )
+    lufs_delta = (
+        round(mastered_lufs - original_lufs, 2)
+        if (original_lufs is not None and mastered_lufs is not None)
+        else None
+    )
+
+    return {
+        "freqs_hz": list(THIRD_OCTAVE_FREQS),
+        "input_spectrum_db": list(plan.input_spectrum_db),
+        "reference_spectrum_db": list(plan.reference_spectrum_db),
+        "eq_curve_db": [round(float(v), 2) for v in eq_curve],
+        "eq_bands": [
+            {"freq_hz": b.freq_hz, "kind": b.kind, "applied_gain_db": round(b.gain_db, 2)}
+            for b in applied_bands
+        ],
+        "metrics": {
+            "input_lufs": round(plan.input_lufs, 2) if plan.input_lufs is not None else original_lufs,
+            "output_lufs": mastered_lufs,
+            "lufs_delta": lufs_delta,
+            "input_crest_db": round(plan.input_crest_db, 2),
+            "comp_ratio": eff_comp_ratio,
+            "warmth_drive": eff_warmth,
+            "input_correlation": round(plan.input_correlation, 2),
+            "side_gain_delta_db": eff_side_delta,
+        },
+    }
+
+
 def _serialize_job(
     job: JobRecord,
     *,
     original_lufs: float | None = None,
     mastered_lufs: float | None = None,
     waveform: list[float] | None = None,
+    analysis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload = job.to_dict()
     payload["preview"] = {
@@ -86,6 +145,8 @@ def _serialize_job(
     )
     if waveform is not None:
         payload["waveform"] = waveform
+    if analysis is not None:
+        payload["analysis"] = analysis
     return payload
 
 
@@ -198,11 +259,13 @@ def build_router() -> APIRouter:
 
         orig_lufs = _safe_lufs(segment.audio, decoded.sample_rate)
         mast_lufs = round(rendered.output_lufs, 2) if math.isfinite(rendered.output_lufs) else None
+        init_controls = MasteringControls(intensity=0.7, stereo_enhance=False)
         return _serialize_job(
             job,
             original_lufs=orig_lufs,
             mastered_lufs=mast_lufs,
             waveform=_waveform_peaks(decoded.audio),
+            analysis=_build_analysis_payload(plan, init_controls, decoded.sample_rate, orig_lufs, mast_lufs),
         )
 
     @router.post("/jobs/{job_id}/reference")
@@ -258,7 +321,12 @@ def build_router() -> APIRouter:
         updated = store.update_job(job_id, profile_id="custom")
         orig_lufs = _safe_lufs(segment.audio, decoded.sample_rate)
         mast_lufs = round(rendered.output_lufs, 2) if math.isfinite(rendered.output_lufs) else None
-        return _serialize_job(updated, original_lufs=orig_lufs, mastered_lufs=mast_lufs)
+        return _serialize_job(
+            updated,
+            original_lufs=orig_lufs,
+            mastered_lufs=mast_lufs,
+            analysis=_build_analysis_payload(plan, controls, decoded.sample_rate, orig_lufs, mast_lufs),
+        )
 
     @router.post("/jobs/{job_id}/preview")
     def update_preview(
@@ -325,7 +393,12 @@ def build_router() -> APIRouter:
         )
         orig_lufs = _safe_lufs(segment.audio, decoded.sample_rate)
         mast_lufs = round(rendered.output_lufs, 2) if math.isfinite(rendered.output_lufs) else None
-        return _serialize_job(updated, original_lufs=orig_lufs, mastered_lufs=mast_lufs)
+        return _serialize_job(
+            updated,
+            original_lufs=orig_lufs,
+            mastered_lufs=mast_lufs,
+            analysis=_build_analysis_payload(plan, controls, decoded.sample_rate, orig_lufs, mast_lufs),
+        )
 
     @router.post("/jobs/{job_id}/export", status_code=status.HTTP_202_ACCEPTED)
     def enqueue_export(
@@ -355,7 +428,18 @@ def build_router() -> APIRouter:
         job = store.get_job(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail="Mastering Job not found")
-        return _serialize_job(job)
+        analysis = None
+        plan_path = store.artifact_path(job_id, "plan.json")
+        if plan_path.exists():
+            plan = MasteringPlan.from_dict(store.load_plan(job_id))
+            controls = MasteringControls(
+                intensity=float(job.controls.get("intensity", 0.7)),
+                stereo_enhance=bool(job.controls.get("stereo_enhance", False)),
+                profile_enabled=bool(job.controls.get("profile_enabled", True)),
+                target_enabled=bool(job.controls.get("target_enabled", True)),
+            )
+            analysis = _build_analysis_payload(plan, controls, job.sample_rate, plan.input_lufs, None)
+        return _serialize_job(job, analysis=analysis)
 
     @router.get("/jobs/{job_id}/audio/{artifact}")
     def get_job_audio(request: Request, job_id: str, artifact: str) -> FileResponse:

@@ -19,6 +19,8 @@ import { ABPlayerBar } from "./components/ABPlayerBar";
 import { ExportPanel } from "./components/ExportPanel";
 import { JobHistoryPanel } from "./components/JobHistoryPanel";
 import { MasteringControlsPanel } from "./components/MasteringControlsPanel";
+import { MasteringVisualizer } from "./components/MasteringVisualizer";
+import { PreviewStatusBar, type PreviewRenderStage } from "./components/PreviewStatusBar";
 import { WaveformPreview } from "./components/WaveformPreview";
 import {
   createDebouncedRunner,
@@ -32,11 +34,32 @@ function inferTargetId(lufs: number, targets: PlatformTargetInfo[]): StudioContr
   return (match?.id as StudioControlsState["targetId"]) ?? "custom";
 }
 
+function formatSettingsLabel(controls: StudioControlsState, profiles: ReferenceProfileInfo[]): string {
+  const profName =
+    controls.profileId === "custom"
+      ? "Custom Ref"
+      : (profiles.find((p) => p.id === controls.profileId)?.name ?? controls.profileId);
+  const parts: string[] = [];
+  if (controls.profileEnabled) {
+    parts.push(`${profName} · ${Math.round(controls.intensity * 100)}%`);
+  } else {
+    parts.push("Profile OFF");
+  }
+  if (controls.targetEnabled) {
+    parts.push(`${controls.targetLufs.toFixed(1)} LUFS`);
+    if (controls.stereoEnhance) parts.push("Stereo+");
+  } else {
+    parts.push("Target OFF");
+  }
+  return parts.join(" · ");
+}
+
 function mergeJobPreservingClientMeta(prev: MasteringJob | null, next: MasteringJob): MasteringJob {
   if (!prev || prev.id !== next.id) return next;
   return {
     ...next,
     waveform: next.waveform ?? prev.waveform,
+    analysis: next.analysis ?? prev.analysis,
     preview: {
       ...next.preview,
       original_lufs: next.preview.original_lufs ?? prev.preview.original_lufs,
@@ -48,6 +71,9 @@ function mergeJobPreservingClientMeta(prev: MasteringJob | null, next: Mastering
 export const App: React.FC = () => {
   const playerRef = useRef<ABAudioPlayer | null>(null);
   const activeJobIdRef = useRef<string | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const previewSeqRef = useRef(0);
+  const profilesRef = useRef<ReferenceProfileInfo[]>([]);
   const [profiles, setProfiles] = useState<ReferenceProfileInfo[]>([]);
   const [targets, setTargets] = useState<PlatformTargetInfo[]>([]);
   const [history, setHistory] = useState<MasteringJob[]>([]);
@@ -59,6 +85,10 @@ export const App: React.FC = () => {
 
   const [busy, setBusy] = useState(false);
   const [renderingPreview, setRenderingPreview] = useState(false);
+  const [previewStage, setPreviewStage] = useState<PreviewRenderStage>("idle");
+  const [pendingLabel, setPendingLabel] = useState<string | null>(null);
+  const [audibleLabel, setAudibleLabel] = useState<string>("Balanced · 70% · -14.0 LUFS");
+  const [previewRevision, setPreviewRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [draggingFile, setDraggingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +102,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     void Promise.all([fetchProfilesAndTargets(), listJobs()])
       .then(([meta, jobs]) => {
+        profilesRef.current = meta.profiles;
         setProfiles(meta.profiles);
         setTargets(meta.targets);
         setHistory(jobs);
@@ -130,12 +161,13 @@ export const App: React.FC = () => {
     return playerRef.current;
   };
 
-  const loadJobPreviews = async (nextJob: MasteringJob) => {
+  const loadJobPreviews = async (nextJob: MasteringJob, signal?: AbortSignal) => {
     const player = ensurePlayer();
     const [origBuf, mastBuf] = await Promise.all([
-      fetchDecodedAudioBuffer(nextJob.preview.original_url, player.context),
-      fetchDecodedAudioBuffer(nextJob.preview.mastered_url, player.context),
+      fetchDecodedAudioBuffer(nextJob.preview.original_url, player.context, signal),
+      fetchDecodedAudioBuffer(nextJob.preview.mastered_url, player.context, signal),
     ]);
+    if (signal?.aborted) return;
     player.setBuffers(
       origBuf,
       mastBuf,
@@ -148,34 +180,65 @@ export const App: React.FC = () => {
     () =>
       createDebouncedRunner<{ jobId: string; next: StudioControlsState; startSec?: number }>(
         ({ jobId, next, startSec }) => {
+          previewAbortRef.current?.abort();
+          const controller = new AbortController();
+          previewAbortRef.current = controller;
+          const seq = ++previewSeqRef.current;
+
           setRenderingPreview(true);
+          setPreviewStage("rendering");
           setError(null);
-          void updatePreview(jobId, {
-            profile_id: next.profileId,
-            intensity: next.intensity,
-            stereo_enhance: next.stereoEnhance,
-            profile_enabled: next.profileEnabled,
-            target_enabled: next.targetEnabled,
-            target_lufs: next.targetLufs,
-            target_dbtp: next.targetDbtp,
-            start_sec: startSec,
-          })
+
+          void updatePreview(
+            jobId,
+            {
+              profile_id: next.profileId,
+              intensity: next.intensity,
+              stereo_enhance: next.stereoEnhance,
+              profile_enabled: next.profileEnabled,
+              target_enabled: next.targetEnabled,
+              target_lufs: next.targetLufs,
+              target_dbtp: next.targetDbtp,
+              start_sec: startSec,
+            },
+            controller.signal
+          )
             .then(async (updated) => {
-              if (activeJobIdRef.current !== updated.id) return;
+              if (controller.signal.aborted || seq !== previewSeqRef.current || activeJobIdRef.current !== updated.id) {
+                return;
+              }
+              setPreviewStage("loading");
               setJob((prev) => mergeJobPreservingClientMeta(prev, updated));
-              await loadJobPreviews(updated);
+              await loadJobPreviews(updated, controller.signal);
+              if (controller.signal.aborted || seq !== previewSeqRef.current) return;
+              setAudibleLabel(formatSettingsLabel(next, profilesRef.current));
+              setPendingLabel(null);
+              setPreviewRevision((r) => r + 1);
+              setPreviewStage("live");
             })
             .catch((err) => {
+              if (controller.signal.aborted) return;
               setError(err instanceof Error ? err.message : "Preview update failed");
+              setPreviewStage("idle");
             })
-            .finally(() => setRenderingPreview(false));
+            .finally(() => {
+              if (seq === previewSeqRef.current) {
+                setRenderingPreview(false);
+              }
+            });
         },
-        250
+        220
       ),
     []
   );
 
-  useEffect(() => () => debouncedPreview.cancel(), [debouncedPreview]);
+  useEffect(
+    () => () => {
+      debouncedPreview.cancel();
+      previewAbortRef.current?.abort();
+    },
+    [debouncedPreview]
+  );
 
   const applyControlsAndPreview = (
     updater: (prev: StudioControlsState) => StudioControlsState,
@@ -184,6 +247,8 @@ export const App: React.FC = () => {
     setControls((prev) => {
       const next = updater(prev);
       if (job) {
+        setPendingLabel(formatSettingsLabel(next, profilesRef.current));
+        setPreviewStage("queued");
         debouncedPreview.schedule({ jobId: job.id, next, startSec });
       }
       return next;
@@ -192,6 +257,7 @@ export const App: React.FC = () => {
 
   const handleUpload = async (file: File) => {
     debouncedPreview.cancel();
+    previewAbortRef.current?.abort();
     setExporting(false);
     setError(null);
     setBusy(true);
@@ -200,7 +266,7 @@ export const App: React.FC = () => {
       activeJobIdRef.current = created.id;
       setJob(created);
       setHasCustomRef(created.profile_id === "custom");
-      setControls({
+      const nextControls: StudioControlsState = {
         ...DEFAULT_STUDIO_CONTROLS,
         profileId: created.profile_id,
         profileEnabled: created.controls.profile_enabled ?? true,
@@ -210,9 +276,14 @@ export const App: React.FC = () => {
         targetId: inferTargetId(created.controls.target_lufs, targets),
         targetLufs: created.controls.target_lufs,
         targetDbtp: created.controls.target_dbtp,
-      });
+      };
+      setControls(nextControls);
       setHistory((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
       await loadJobPreviews(created);
+      setAudibleLabel(formatSettingsLabel(nextControls, profilesRef.current));
+      setPendingLabel(null);
+      setPreviewStage("live");
+      setPreviewRevision((r) => r + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -222,16 +293,27 @@ export const App: React.FC = () => {
 
   const handleUploadCustomReference = async (file: File) => {
     if (!job) return;
+    debouncedPreview.cancel();
+    previewAbortRef.current?.abort();
     setError(null);
     setRenderingPreview(true);
+    setPendingLabel("Custom Ref");
+    setPreviewStage("rendering");
     try {
       const updated = await uploadCustomReference(job.id, file);
       setHasCustomRef(true);
-      setControls((prev) => ({ ...prev, profileId: "custom" }));
+      const nextControls = { ...controls, profileId: "custom", profileEnabled: true };
+      setControls(nextControls);
       setJob((prev) => mergeJobPreservingClientMeta(prev, updated));
+      setPreviewStage("loading");
       await loadJobPreviews(updated);
+      setAudibleLabel(formatSettingsLabel(nextControls, profilesRef.current));
+      setPendingLabel(null);
+      setPreviewRevision((r) => r + 1);
+      setPreviewStage("live");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Custom reference upload failed");
+      setPreviewStage("idle");
     } finally {
       setRenderingPreview(false);
     }
@@ -239,6 +321,7 @@ export const App: React.FC = () => {
 
   const handleSelectHistoryJob = async (selected: MasteringJob) => {
     debouncedPreview.cancel();
+    previewAbortRef.current?.abort();
     setExporting(false);
     setError(null);
     setBusy(true);
@@ -247,7 +330,7 @@ export const App: React.FC = () => {
       activeJobIdRef.current = latest.id;
       setJob(latest);
       setHasCustomRef(latest.profile_id === "custom");
-      setControls({
+      const nextControls: StudioControlsState = {
         ...DEFAULT_STUDIO_CONTROLS,
         profileId: latest.profile_id,
         profileEnabled: latest.controls.profile_enabled ?? true,
@@ -257,8 +340,13 @@ export const App: React.FC = () => {
         targetId: inferTargetId(latest.controls.target_lufs, targets),
         targetLufs: latest.controls.target_lufs,
         targetDbtp: latest.controls.target_dbtp,
-      });
+      };
+      setControls(nextControls);
       await loadJobPreviews(latest);
+      setAudibleLabel(formatSettingsLabel(nextControls, profilesRef.current));
+      setPendingLabel(null);
+      setPreviewStage("live");
+      setPreviewRevision((r) => r + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load saved job");
     } finally {
@@ -397,7 +485,25 @@ export const App: React.FC = () => {
                 playerRef.current?.setLoop(next);
               }}
             />
+            <PreviewStatusBar
+              stage={previewStage}
+              pendingLabel={pendingLabel}
+              audibleLabel={bypassAll ? "Exact Untouched Original (Bypass)" : audibleLabel}
+              revision={previewRevision}
+            />
           </section>
+
+          <MasteringVisualizer
+            analysis={job.analysis}
+            profileName={
+              controls.profileId === "custom"
+                ? "Custom Reference"
+                : (profiles.find((p) => p.id === controls.profileId)?.name ?? controls.profileId)
+            }
+            profileEnabled={controls.profileEnabled}
+            targetEnabled={controls.targetEnabled}
+            bypassAll={bypassAll}
+          />
 
           <MasteringControlsPanel
             profiles={profiles}
