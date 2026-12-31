@@ -1,6 +1,6 @@
 # 08 — Project scaffold, Audio I/O, and Preview Segment selector
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -41,3 +41,7 @@ Set up the Python project (`pyproject.toml` managed with `uv`, strictly permissi
 None
 
 ## Trace
+
+`holon: probe slice=#08 result=pass cycles=2 first-pass=yes`
+`holon: vet slice=#08 result=rework round=1`
+`holon: vet slice=#08 result=accepted round=2`
