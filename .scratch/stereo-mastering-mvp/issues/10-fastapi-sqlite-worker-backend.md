@@ -1,6 +1,6 @@
 # 10 — FastAPI backend, SQLite job store, and async Mastering Job worker
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -45,3 +45,8 @@ Build the single-machine backend, SQLite persistence, local-disk artifact storag
 09
 
 ## Trace
+
+`holon: probe slice=#10 result=pass cycles=2 first-pass=yes`
+`holon: vet slice=#10 result=rework round=1`
+`holon: recurrence ref=term-mastering-job,adr-0002`
+`holon: vet slice=#10 result=accepted round=2`
