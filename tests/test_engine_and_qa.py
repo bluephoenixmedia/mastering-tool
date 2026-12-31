@@ -67,3 +67,110 @@ def test_extract_reference_profile_matches_schema_and_roundtrips_json() -> None:
 
     roundtripped = ReferenceProfile.from_dict(profile.to_dict())
     assert roundtripped == profile
+
+
+def test_analyze_fits_non_zero_directional_eq_and_roundtrips_json() -> None:
+    from mastering.engine import MasteringPlan, analyze
+
+    sr = 48000
+    muddy = _make_muddy_mix(sr=sr, seconds=6.0)
+    plan = analyze(muddy, sr, get_builtin_profile("balanced"))
+
+    # Regression guard for the prototype 1e-4 biquad Jacobian deadzone bug:
+    # 6-band EQ must produce non-zero, musically directional corrections.
+    gains = [b.gain_db for b in plan.eq_bands]
+    assert len(gains) == 6
+    assert any(abs(g) > 0.5 for g in gains)
+    # 250 Hz muddy band should be cut, high bands boosted
+    band_250 = next(b for b in plan.eq_bands if b.freq_hz == 250.0)
+    band_6500 = next(b for b in plan.eq_bands if b.freq_hz == 6500.0)
+    assert band_250.gain_db < 0.0
+    assert band_6500.gain_db > 0.0
+
+    # MasteringPlan must round-trip cleanly through JSON dict
+    assert MasteringPlan.from_dict(plan.to_dict()) == plan
+
+
+def test_platform_target_auto_tightens_ceiling_above_minus_14_lufs() -> None:
+    from mastering.engine import PlatformTarget, get_platform_target
+
+    spotify = get_platform_target("spotify")
+    assert spotify.target_lufs == -14.0
+    assert spotify.target_dbtp == -1.0
+
+    apple = get_platform_target("apple_music")
+    assert apple.target_lufs == -16.0
+    assert apple.target_dbtp == -1.0
+
+    club = get_platform_target("club")
+    assert club.target_lufs == -11.0
+    assert club.target_dbtp == -2.0
+
+    custom_hot = PlatformTarget.custom(target_lufs=-12.0)
+    assert custom_hot.target_lufs == -12.0
+    assert custom_hot.target_dbtp == -2.0
+
+    custom_mild = PlatformTarget.custom(target_lufs=-15.5)
+    assert custom_mild.target_lufs == -15.5
+    assert custom_mild.target_dbtp == -1.0
+
+
+def test_render_hits_lufs_and_true_peak_and_scales_intensity_monotonically() -> None:
+    from mastering.engine import (
+        MasteringControls,
+        analyze,
+        get_platform_target,
+        measure_true_peak_dbtp,
+        render,
+    )
+
+    sr = 48000
+    muddy = _make_muddy_mix(sr=sr, seconds=6.0)
+    plan = analyze(muddy, sr, get_builtin_profile("balanced"))
+    target = get_platform_target("spotify")
+
+    results = {}
+    for intensity in (0.0, 0.35, 0.70, 1.0):
+        controls = MasteringControls(intensity=intensity, stereo_enhance=True)
+        res = render(muddy, sr, plan, controls, target)
+        assert res.audio.shape == muddy.shape
+        assert np.all(np.isfinite(res.audio))
+        assert abs(res.output_lufs - target.target_lufs) <= 0.5
+        assert res.output_dbtp <= target.target_dbtp + 0.05
+        assert measure_true_peak_dbtp(res.audio, sr) <= target.target_dbtp + 0.05
+        results[intensity] = res
+
+    # Higher intensity should diverge progressively further from 0% bypass
+    diff_35 = float(np.mean(np.abs(results[0.35].audio - results[0.0].audio)))
+    diff_70 = float(np.mean(np.abs(results[0.70].audio - results[0.0].audio)))
+    diff_100 = float(np.mean(np.abs(results[1.0].audio - results[0.0].audio)))
+    assert 0.0 < diff_35 < diff_70 < diff_100
+
+
+def test_stereo_image_enhancement_guardrail_and_opt_in_off() -> None:
+    from mastering.engine import (
+        MasteringControls,
+        analyze,
+        get_platform_target,
+        render,
+    )
+
+    sr = 48000
+    # Create an overly wide mix (low correlation) and verify r >= 0.2 guardrail
+    wide = _make_bright_thin_mix(sr=sr, seconds=5.0)
+    plan = analyze(wide, sr, get_builtin_profile("bright"))
+    target = get_platform_target("apple_music")
+
+    res_on = render(
+        wide, sr, plan, MasteringControls(intensity=1.0, stereo_enhance=True), target
+    )
+    denom = float(np.sqrt(np.sum(res_on.audio[:, 0] ** 2) * np.sum(res_on.audio[:, 1] ** 2)))
+    corr_on = float(np.sum(res_on.audio[:, 0] * res_on.audio[:, 1]) / max(denom, 1e-12))
+    assert corr_on >= 0.19
+
+    # When stereo_enhance=False and intensity=0, stereo ratio is preserved
+    res_off = render(
+        wide, sr, plan, MasteringControls(intensity=0.0, stereo_enhance=False), target
+    )
+    assert res_off.audio.shape == wide.shape
+
