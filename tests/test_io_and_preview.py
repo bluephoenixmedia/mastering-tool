@@ -14,6 +14,7 @@ from mastering.io import (
     decode_audio,
     encode_audio,
 )
+from mastering.preview import select_preview_segment
 
 
 def _sine_stereo(sr: int, seconds: float, freq_hz: float = 440.0) -> np.ndarray:
@@ -108,9 +109,35 @@ def test_encode_and_decode_roundtrip_patent_free_formats(
         assert abs(decoded.audio.shape[0] - stereo.shape[0]) <= sr * 0.05
 
 
-def test_preview_segment_selects_loud_dynamic_chorus_region() -> None:
-    from mastering.preview import select_preview_segment
+def test_decode_additional_native_formats_aiff_vorbis_mp3(tmp_path: Path) -> None:
+    sr = 48000
+    stereo = _sine_stereo(sr, seconds=0.5)
 
+    for filename, fmt, subtype in [
+        ("track.aiff", "AIFF", "PCM_24"),
+        ("track.ogg", "OGG", "VORBIS"),
+        ("track.mp3", "MP3", "MPEG_LAYER_III"),
+    ]:
+        path = tmp_path / filename
+        sf.write(path, stereo, sr, format=fmt, subtype=subtype)
+        decoded = decode_audio(path)
+        assert decoded.sample_rate == sr
+        assert decoded.audio.shape[1] == 2
+        assert decoded.audio.dtype == np.float64
+
+
+def test_decode_m4a_raises_clear_error_when_ffmpeg_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m4a_path = tmp_path / "track.m4a"
+    m4a_path.write_bytes(b"not-a-libsndfile-stream")
+    monkeypatch.setattr("mastering.io.codec.shutil.which", lambda _: None)
+
+    with pytest.raises(AudioValidationError, match="ffmpeg"):
+        decode_audio(m4a_path)
+
+
+def test_preview_segment_selects_loud_dynamic_chorus_region() -> None:
     sr = 48000
     duration_sec = 70.0
     n = int(sr * duration_sec)
@@ -133,8 +160,6 @@ def test_preview_segment_selects_loud_dynamic_chorus_region() -> None:
 
 
 def test_preview_segment_returns_full_audio_when_shorter_than_window() -> None:
-    from mastering.preview import select_preview_segment
-
     sr = 48000
     short = _sine_stereo(sr, seconds=12.0)
 
@@ -147,8 +172,6 @@ def test_preview_segment_returns_full_audio_when_shorter_than_window() -> None:
 
 
 def test_preview_segment_supports_explicit_start_sec_override() -> None:
-    from mastering.preview import select_preview_segment
-
     sr = 48000
     stereo = _sine_stereo(sr, seconds=45.0)
 

@@ -82,13 +82,21 @@ def select_preview_segment(
             audio=audio[s0 : s0 + win_samples].copy(),
         )
 
-    kw = signal.sosfilt(_k_weighting_sos(sample_rate), audio, axis=0)
+    k_weighted = signal.sosfilt(_k_weighting_sos(sample_rate), audio, axis=0)
 
-    # 10 Hz frame power (100 ms hop)
+    # 10 Hz frame power (100 ms hop): sum stereo channel mean-square powers per ITU-R BS.1770
     hop = max(1, sample_rate // 10)
     n_frames = n_samples // hop
-    frames = kw[: n_frames * hop].reshape(n_frames, hop, audio.shape[1])
-    frame_power = np.mean(frames ** 2, axis=(1, 2))
+    win_frames = int(round(duration_sec * 10.0))
+    if n_frames < win_frames:
+        return PreviewSegment(
+            start_sec=0.0,
+            duration_sec=win_samples / float(sample_rate),
+            audio=audio[:win_samples].copy(),
+        )
+
+    frames = k_weighted[: n_frames * hop].reshape(n_frames, hop, audio.shape[1])
+    frame_power = np.sum(np.mean(frames ** 2, axis=1), axis=1)
 
     # 3-second short-term loudness (30 frames at 10 Hz)
     st_len = 30
@@ -96,28 +104,28 @@ def select_preview_segment(
     st_power = np.convolve(frame_power, kernel, mode="same")
     st_lufs = -0.691 + 10.0 * np.log10(np.maximum(st_power, 1e-12))
 
-    win_frames = int(round(duration_sec * 10.0))
     step = 5  # 0.5 s hop
     starts = list(range(0, n_frames - win_frames + 1, step))
     means = np.empty(len(starts), dtype=np.float64)
-    lras = np.empty(len(starts), dtype=np.float64)
+    local_dr = np.empty(len(starts), dtype=np.float64)
+    min_active_frames = max(10, win_frames // 2)
 
     for idx, s in enumerate(starts):
         seg = st_lufs[s : s + win_frames]
         active = seg[seg > -60.0]
-        if len(active) < 10:
+        if len(active) < min_active_frames:
             means[idx] = -70.0
-            lras[idx] = 0.0
+            local_dr[idx] = 0.0
         else:
             means[idx] = float(np.mean(active))
-            lras[idx] = float(np.percentile(active, 95) - np.percentile(active, 10))
+            local_dr[idx] = float(np.percentile(active, 95) - np.percentile(active, 10))
 
-    scores = 0.6 * _zscore(means) + 0.4 * _zscore(lras)
+    scores = 0.6 * _zscore(means) + 0.4 * _zscore(local_dr)
     best_idx = int(np.argmax(scores))
     chosen_start_sec = starts[best_idx] * 0.1
-    s0 = int(round(chosen_start_sec * sample_rate))
+    start_sample = int(round(chosen_start_sec * sample_rate))
     return PreviewSegment(
         start_sec=chosen_start_sec,
         duration_sec=win_samples / float(sample_rate),
-        audio=audio[s0 : s0 + win_samples].copy(),
+        audio=audio[start_sample : start_sample + win_samples].copy(),
     )

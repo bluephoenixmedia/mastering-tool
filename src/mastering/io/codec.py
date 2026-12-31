@@ -15,7 +15,7 @@ import soxr
 
 MIN_STANDARD_SR = 44100
 DEFAULT_RESAMPLE_SR = 48000
-FFMPEG_FALLBACK_SUFFIXES = frozenset({".m4a", ".aac", ".mp4"})
+FFMPEG_FALLBACK_SUFFIXES = frozenset({".m4a", ".aac"})
 
 
 class AudioValidationError(ValueError):
