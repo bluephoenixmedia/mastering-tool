@@ -22,6 +22,9 @@ data/
 .agents/
 .scratch/
 skills-lock.json
+AGENTS.md
+docs/agents/
+docs/pulse/
 
 # Audio renders
 *.wav
