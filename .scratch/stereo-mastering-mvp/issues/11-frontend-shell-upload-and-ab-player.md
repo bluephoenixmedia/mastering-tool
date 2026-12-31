@@ -1,6 +1,6 @@
 # 11 — React/Vite SPA shell, track upload, and Web Audio sample-aligned A/B player
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -37,3 +37,7 @@ Scaffold the **React + Vite + TypeScript + Vitest** frontend (`ADR-0002`, proxie
 10
 
 ## Trace
+
+`holon: probe slice=#11 result=pass cycles=2 first-pass=yes`
+`holon: vet slice=#11 result=rework round=1`
+`holon: vet slice=#11 result=accepted round=2`
