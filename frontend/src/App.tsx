@@ -32,8 +32,22 @@ function inferTargetId(lufs: number, targets: PlatformTargetInfo[]): StudioContr
   return (match?.id as StudioControlsState["targetId"]) ?? "custom";
 }
 
+function mergeJobPreservingClientMeta(prev: MasteringJob | null, next: MasteringJob): MasteringJob {
+  if (!prev || prev.id !== next.id) return next;
+  return {
+    ...next,
+    waveform: next.waveform ?? prev.waveform,
+    preview: {
+      ...next.preview,
+      original_lufs: next.preview.original_lufs ?? prev.preview.original_lufs,
+      mastered_lufs: next.preview.mastered_lufs ?? prev.preview.mastered_lufs,
+    },
+  };
+}
+
 export const App: React.FC = () => {
   const playerRef = useRef<ABAudioPlayer | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
   const [profiles, setProfiles] = useState<ReferenceProfileInfo[]>([]);
   const [targets, setTargets] = useState<PlatformTargetInfo[]>([]);
   const [history, setHistory] = useState<MasteringJob[]>([]);
@@ -81,6 +95,10 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    activeJobIdRef.current = job?.id ?? null;
+  }, [job?.id]);
+
   // Poll active Mastering Job while queued or processing
   useEffect(() => {
     if (!job || (job.status !== "queued" && job.status !== "processing")) {
@@ -89,11 +107,13 @@ export const App: React.FC = () => {
     const timer = window.setInterval(() => {
       void fetchJob(job.id)
         .then((latest) => {
-          setJob((prev) => (prev && prev.id === latest.id ? { ...latest, waveform: prev.waveform } : latest));
-          setHistory((prev) => prev.map((item) => (item.id === latest.id ? latest : item)));
-          if (latest.status === "completed" || latest.status === "failed") {
-            setExporting(false);
+          if (activeJobIdRef.current === latest.id) {
+            setJob((prev) => mergeJobPreservingClientMeta(prev, latest));
+            if (latest.status === "completed" || latest.status === "failed") {
+              setExporting(false);
+            }
           }
+          setHistory((prev) => prev.map((item) => (item.id === latest.id ? latest : item)));
         })
         .catch(() => {
           // keep polling transiently
@@ -138,7 +158,8 @@ export const App: React.FC = () => {
             start_sec: startSec,
           })
             .then(async (updated) => {
-              setJob((prev) => (prev && prev.id === updated.id ? { ...updated, waveform: prev.waveform } : updated));
+              if (activeJobIdRef.current !== updated.id) return;
+              setJob((prev) => mergeJobPreservingClientMeta(prev, updated));
               await loadJobPreviews(updated);
             })
             .catch((err) => {
@@ -167,10 +188,13 @@ export const App: React.FC = () => {
   };
 
   const handleUpload = async (file: File) => {
+    debouncedPreview.cancel();
+    setExporting(false);
     setError(null);
     setBusy(true);
     try {
       const created = await uploadMasteringJob(file);
+      activeJobIdRef.current = created.id;
       setJob(created);
       setHasCustomRef(created.profile_id === "custom");
       setControls({
@@ -199,7 +223,7 @@ export const App: React.FC = () => {
       const updated = await uploadCustomReference(job.id, file);
       setHasCustomRef(true);
       setControls((prev) => ({ ...prev, profileId: "custom" }));
-      setJob((prev) => (prev ? { ...updated, waveform: prev.waveform } : updated));
+      setJob((prev) => mergeJobPreservingClientMeta(prev, updated));
       await loadJobPreviews(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Custom reference upload failed");
@@ -209,10 +233,13 @@ export const App: React.FC = () => {
   };
 
   const handleSelectHistoryJob = async (selected: MasteringJob) => {
+    debouncedPreview.cancel();
+    setExporting(false);
     setError(null);
     setBusy(true);
     try {
       const latest = await fetchJob(selected.id);
+      activeJobIdRef.current = latest.id;
       setJob(latest);
       setHasCustomRef(latest.profile_id === "custom");
       setControls({
@@ -233,11 +260,16 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteHistoryJob = async (jobId: string) => {
+    if (job?.id === jobId) {
+      debouncedPreview.cancel();
+      setExporting(false);
+    }
     setError(null);
     try {
       await deleteJob(jobId);
       setHistory((prev) => prev.filter((j) => j.id !== jobId));
       if (job?.id === jobId) {
+        activeJobIdRef.current = null;
         playerRef.current?.pause();
         setJob(null);
       }
@@ -252,7 +284,7 @@ export const App: React.FC = () => {
     setExporting(true);
     try {
       const queued = await enqueueExport(job.id, exportFormat);
-      setJob((prev) => (prev ? { ...queued, waveform: prev.waveform } : queued));
+      setJob((prev) => mergeJobPreservingClientMeta(prev, queued));
       setHistory((prev) => prev.map((item) => (item.id === queued.id ? queued : item)));
     } catch (err) {
       setExporting(false);
