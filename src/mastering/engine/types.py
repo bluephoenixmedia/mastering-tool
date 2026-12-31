@@ -53,6 +53,8 @@ class MasteringPlan:
     input_crest_db: float
     input_side_ratio_db: float
     input_correlation: float
+    input_spectrum_db: tuple[float, ...] = ()
+    reference_spectrum_db: tuple[float, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -70,6 +72,8 @@ class MasteringPlan:
             "input_crest_db": self.input_crest_db,
             "input_side_ratio_db": self.input_side_ratio_db,
             "input_correlation": self.input_correlation,
+            "input_spectrum_db": list(self.input_spectrum_db),
+            "reference_spectrum_db": list(self.reference_spectrum_db),
         }
 
     @classmethod
@@ -89,6 +93,8 @@ class MasteringPlan:
             input_crest_db=float(data["input_crest_db"]),
             input_side_ratio_db=float(data["input_side_ratio_db"]),
             input_correlation=float(data["input_correlation"]),
+            input_spectrum_db=tuple(float(v) for v in data.get("input_spectrum_db", ())),
+            reference_spectrum_db=tuple(float(v) for v in data.get("reference_spectrum_db", ())),
         )
 
 

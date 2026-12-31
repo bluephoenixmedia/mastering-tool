@@ -119,6 +119,8 @@ def analyze(
         input_crest_db=input_crest_db,
         input_side_ratio_db=input_side_ratio_db,
         input_correlation=input_correlation,
+        input_spectrum_db=tuple(round(float(v), 2) for v in band_db),
+        reference_spectrum_db=tuple(round(float(v), 2) for v in ref_shape),
     )
 
 
